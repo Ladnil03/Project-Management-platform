@@ -1,0 +1,68 @@
+x-runtime: &runtime
+  DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+  REDIS_URL: redis://redis:6379/0
+
+x-health: &health
+  interval: 10s
+  timeout: 6s
+  retries: 10
+  start_period: 15s
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: pm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init.sql:/docker-entrypoint-initdb.d/01-runtime.sql:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "pm"]
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      <<: *health
+      test: ["CMD", "redis-cli", "ping"]
+  migrate:
+    build: ./backend
+    environment:
+      DB_USER: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db: {condition: service_healthy}
+    command: ["alembic", "upgrade", "head"]
+  api:
+    build: ./backend
+    environment: *runtime
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: &dependencies
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready', timeout=4)"]
+  worker:
+    build: ./backend
+    environment: *runtime
+    depends_on: *dependencies
+    command: ["celery", "-A", "app.worker:worker", "worker", "--concurrency=2", "--loglevel=INFO"]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "celery -A app.worker:worker inspect ping -d celery@$$HOSTNAME --timeout=2"]
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:5173:5173"]
+    environment:
+      API_TARGET: http://api:8000
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1))"]
+
+volumes:
+  pgdata:

@@ -1,0 +1,45 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.24"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Backend
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked mypy app tests migrations
+          uv run --locked pytest -q
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run format
+          npm run lint
+          npm test
+          npm run build
+      - name: Clean database and stack smoke test
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export APP_DB_PASSWORD=$(openssl rand -hex 32)
+          trap 'docker compose down' EXIT
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 180
+          curl -fsS http://localhost:8000/api/v1/health/live | grep -q alive
+          curl -fsS http://localhost:5173/api/v1/health/ready | grep -q ready
+          docker compose exec -T db psql -U postgres -d pm -Atc "SELECT version_num FROM alembic_version" | grep -qx 0001
+          docker compose exec -T db psql -U postgres -d pm -Atc "SELECT NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole) FROM pg_roles WHERE rolname='pm_runtime'" | grep -qx t
+          docker compose run --rm --no-deps migrate alembic upgrade head
