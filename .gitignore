@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.tools/
+.venv/
+__pycache__/
+*.pyc
+.*_cache/
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.idea/
+.vscode/
