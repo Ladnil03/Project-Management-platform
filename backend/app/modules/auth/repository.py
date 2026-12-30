@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import RefreshToken, User
@@ -23,16 +24,16 @@ class AuthRepository:
 
     async def create_user(
         self, email: str, password_hash: str, full_name: str, timezone: str
-    ) -> User:
-        user = User(
+    ) -> User | None:
+        stmt = insert(User).values(
             email=email.lower().strip(),
             password_hash=password_hash,
             full_name=full_name.strip(),
             timezone=timezone.strip() or "UTC",
         )
-        self.session.add(user)
-        await self.session.flush()
-        return user
+        return await self.session.scalar(
+            stmt.on_conflict_do_nothing(index_elements=[User.email]).returning(User)
+        )
 
     async def create_refresh_token(
         self,
@@ -52,6 +53,18 @@ class AuthRepository:
         return token
 
     async def get_refresh_token_by_hash(self, token_hash: str) -> RefreshToken | None:
+        # Serialize rotation and logout for every token in the same family,
+        # including a replay racing a refresh of a more recent token.
+        await self.session.execute(
+            select(User.id)
+            .where(
+                User.id
+                == select(RefreshToken.user_id)
+                .where(RefreshToken.token_hash == token_hash)
+                .scalar_subquery()
+            )
+            .with_for_update()
+        )
         result = await self.session.execute(
             select(RefreshToken).where(RefreshToken.token_hash == token_hash)
         )

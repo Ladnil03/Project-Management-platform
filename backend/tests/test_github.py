@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import Settings
 from app.core.errors import UnauthorizedError
 from app.main import app, lifespan
+from app.modules.github.client import MockGitHubClient
 from app.modules.github.service import verify_webhook_signature
 
 
@@ -34,13 +35,19 @@ def test_webhook_signature_verification() -> None:
 @pytest.mark.asyncio
 @pytest.mark.skipif(
     os.getenv("RUN_PG_TESTS") != "1",
-    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 inside Compose).",
+    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 with isolated test services).",
 )
 async def test_phase3_github_webhooks_idempotency_and_disconnect(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     secret = "phase3-webhook-secret"
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("GITHUB_APP_ID", "test")
+    monkeypatch.setenv("GITHUB_PRIVATE_KEY", "test")
+    mock_client = MockGitHubClient()
+    monkeypatch.setattr(
+        "app.modules.github.service.LiveGitHubClient", lambda *_: mock_client
+    )
 
     async with (
         lifespan(app),
@@ -93,19 +100,22 @@ async def test_phase3_github_webhooks_idempotency_and_disconnect(
         ext_inst_id = int(uuid4().int % 1_000_000_000)
         ext_repo_id = int(uuid4().int % 1_000_000_000)
 
+        app.state.settings.github_installation_orgs[ext_inst_id] = UUID(org_a["id"])
+        mock_client.repos = [
+            {"id": ext_repo_id, "full_name": "acme-org/api", "language": "Python"}
+        ]
+        denied = await client.post(
+            f"/api/v1/orgs/{org_b['id']}/github/installations",
+            headers={"Authorization": f"Bearer {token_b}"},
+            json={"installation_id": ext_inst_id, "account_login": "acme-org"},
+        )
+        assert denied.status_code == 403
         inst = await client.post(
             f"/api/v1/orgs/{org_a['id']}/github/installations",
             headers={"Authorization": f"Bearer {token_a}"},
             json={
                 "installation_id": ext_inst_id,
                 "account_login": "acme-org",
-                "initial_repos": [
-                    {
-                        "id": ext_repo_id,
-                        "full_name": "acme-org/api",
-                        "language": "Python",
-                    }
-                ],
             },
         )
         assert inst.status_code == 201
@@ -230,7 +240,9 @@ async def test_phase3_github_webhooks_idempotency_and_disconnect(
 
         # 5. RLS check
         settings = Settings()
-        engine = create_async_engine(settings.database_url)
+        engine = create_async_engine(
+            settings.database_url, connect_args=settings.db_connect_args
+        )
         try:
             async with engine.connect() as conn, conn.begin():
                 await conn.execute(

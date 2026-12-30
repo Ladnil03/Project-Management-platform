@@ -1,8 +1,10 @@
 # Database design
 
-Phase 0 creates only the Alembic revision table and vector extension. Alembic owns the global migration cursor, keyed by version_num with no foreign keys or tenant data. Revision 0001 assumes an empty dedicated database. Downgrade removes vector with RESTRICT and fails if dependent objects remain. Back up before any rollback. Never remove extension dependents to force a downgrade.
+Revision `0001` enables pgvector if needed. Downgrades retain the extension because other schemas may use it. The current migration head is `0008`. Use the owner for migrations and `pm_runtime` for API and worker queries. The runtime role has read-only access to the Alembic revision and cannot edit or delete audit history.
 
-## Proposed relationships and migration boundaries
+Tenant-scoped queries use transaction-local settings. Membership discovery allows a user to read their own memberships before choosing an organization. Writes require the active organization. The readiness check verifies that [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) is active on projects and memberships.
+
+## Relationships and migration boundaries
 
 ```mermaid
 erDiagram

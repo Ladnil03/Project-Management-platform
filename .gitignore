@@ -10,6 +10,11 @@ node_modules/
 dist/
 coverage/
 *.log
+*.dump
+*.pem
+*.key
+playwright-report/
+test-results/
 *.tsbuildinfo
 .idea/
 .vscode/

@@ -31,11 +31,11 @@ export function GitHubIntegrationPage() {
   const [error, setError] = useState<string | null>(null);
 
   const isAdmin = activeOrg?.role === "owner" || activeOrg?.role === "admin";
-  const canManage = isAdmin || activeOrg?.role === "manager";
+  const canManage = isAdmin;
 
   const installsQ = useQuery({
     queryKey: ["gh-installs", activeOrg?.id],
-    enabled: Boolean(activeOrg),
+    enabled: isAdmin,
     queryFn: () =>
       apiFetch<Installation[]>(
         `/api/v1/orgs/${activeOrg!.id}/github/installations`,

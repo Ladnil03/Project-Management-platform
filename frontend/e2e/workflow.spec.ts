@@ -24,5 +24,7 @@ test("new user can register, create org, create project, and manage tasks", asyn
   await page.getByText("E2E Project").click();
   await page.getByPlaceholder("New task title…").fill("E2E First Task");
   await page.getByRole("button", { name: "Add task" }).click();
-  await expect(page.getByText("E2E First Task")).toBeVisible();
+  await expect(page.getByText("E2E First Task").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("E2E First Task").first()).toBeVisible();
 });

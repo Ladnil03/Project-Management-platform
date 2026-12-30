@@ -11,7 +11,7 @@ from app.main import app, lifespan
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_PG_TESTS") != "1",
-    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 inside Compose).",
+    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 with isolated test services).",
 )
 
 
@@ -34,6 +34,16 @@ async def test_phase1_end_to_end_and_rls_isolation() -> None:
             },
         )
         assert r_a.status_code == 201
+        duplicate = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f" Owner-A-{suffix}@example.com ",
+                "password": "Password123!",
+                "full_name": "Same User",
+            },
+        )
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "EMAIL_EXISTS"
         token_a = r_a.json()["access_token"]
         csrf_a = r_a.cookies["csrf_token"]
 
@@ -48,6 +58,25 @@ async def test_phase1_end_to_end_and_rls_isolation() -> None:
         # Missing CSRF must fail
         bad_csrf = await client.post("/api/v1/auth/refresh")
         assert bad_csrf.status_code == 403
+
+        # A replay must commit the family revocation even though it returns 401.
+        rotated = ref1.cookies["refresh_token"]
+        next_csrf = ref1.cookies["csrf_token"]
+
+        async def replay(token: str, csrf: str) -> httpx.Response:
+            return await client.post(
+                "/api/v1/auth/refresh",
+                headers={
+                    "Cookie": f"refresh_token={token}; csrf_token={csrf}",
+                    "X-CSRF-Token": csrf,
+                },
+            )
+
+        reused = await replay(r_a.cookies["refresh_token"], csrf_a)
+        assert reused.status_code == 401
+        assert reused.json()["error"]["code"] == "TOKEN_REUSE_DETECTED"
+        assert any("Max-Age=0" in c for c in reused.headers.get_list("set-cookie"))
+        assert (await replay(rotated, next_csrf)).status_code == 401
 
         r_m = await client.post(
             "/api/v1/auth/register",
@@ -195,6 +224,17 @@ async def test_phase1_end_to_end_and_rls_isolation() -> None:
             json={"title": "Hacked"},
         )
         assert bad_title.status_code == 403
+        for field in (
+            {"actual_hours": 42},
+            {"is_pinned": True},
+            {"pinned_start": "2027-01-01T09:00:00Z"},
+        ):
+            restricted = await client.patch(
+                f"/api/v1/orgs/{org_a['id']}/tasks/{t1['id']}",
+                headers={"Authorization": f"Bearer {token_m}"},
+                json={"status": "in_progress", **field},
+            )
+            assert restricted.status_code == 403
         bad_unassigned = await client.patch(
             f"/api/v1/orgs/{org_a['id']}/tasks/{t2['id']}",
             headers={"Authorization": f"Bearer {token_m}"},
@@ -204,7 +244,12 @@ async def test_phase1_end_to_end_and_rls_isolation() -> None:
 
         # 6. Direct PostgreSQL RLS + pooled connection reuse check
         settings = Settings()
-        engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
+        engine = create_async_engine(
+            settings.database_url,
+            connect_args=settings.db_connect_args,
+            pool_size=1,
+            max_overflow=0,
+        )
         try:
             async with engine.connect() as conn:
                 async with conn.begin():
@@ -212,6 +257,14 @@ async def test_phase1_end_to_end_and_rls_isolation() -> None:
                         text("SELECT set_config('app.current_org_id', :oid, true)"),
                         {"oid": str(UUID(org_a["id"]))},
                     )
+                    privileges = await conn.scalar(
+                        text("""
+                        SELECT has_table_privilege(current_user,'alembic_version','UPDATE')
+                        OR has_table_privilege(current_user,'audit_logs','DELETE')
+                        OR has_table_privilege(current_user,'activity_logs','UPDATE')
+                    """)
+                    )
+                    assert privileges is False
                     rows_a = (
                         await conn.execute(text("SELECT id FROM projects"))
                     ).fetchall()

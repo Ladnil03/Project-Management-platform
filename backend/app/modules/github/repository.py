@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.github.models import (
@@ -10,6 +10,7 @@ from app.modules.github.models import (
     GitHubItem,
     GitHubRepository,
 )
+from app.modules.projects.models import Project, ProjectMember
 
 
 class GitHubRepositoryStore:
@@ -20,9 +21,9 @@ class GitHubRepositoryStore:
         self, installation_id: int
     ) -> GitHubInstallation | None:
         result = await self.session.execute(
-            select(GitHubInstallation).where(
-                GitHubInstallation.installation_id == installation_id
-            )
+            select(GitHubInstallation)
+            .where(GitHubInstallation.installation_id == installation_id)
+            .with_for_update()
         )
         return result.scalar_one_or_none()
 
@@ -75,11 +76,25 @@ class GitHubRepositoryStore:
                 repo.suggested_skills = merged
         return repo
 
-    async def list_repos(self, org_id: UUID) -> list[GitHubRepository]:
+    async def list_repos(
+        self, org_id: UUID, membership_id: UUID | None
+    ) -> list[GitHubRepository]:
+        stmt = select(GitHubRepository).where(GitHubRepository.org_id == org_id)
+        if membership_id is not None:
+            private_projects = select(ProjectMember.project_id).where(
+                ProjectMember.org_id == org_id,
+                ProjectMember.membership_id == membership_id,
+            )
+            visible = select(Project.id).where(
+                Project.org_id == org_id,
+                or_(Project.visibility == "org", Project.id.in_(private_projects)),
+            )
+            stmt = stmt.where(
+                GitHubRepository.project_id.in_(visible),
+                GitHubRepository.is_selected.is_(True),
+            )
         result = await self.session.execute(
-            select(GitHubRepository)
-            .where(GitHubRepository.org_id == org_id)
-            .order_by(GitHubRepository.full_name.asc())
+            stmt.order_by(GitHubRepository.full_name.asc())
         )
         return list(result.scalars().all())
 

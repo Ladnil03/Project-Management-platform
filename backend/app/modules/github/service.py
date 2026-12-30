@@ -9,9 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.core.deps import TenantContext
-from app.core.errors import ConflictError, NotFoundError, UnauthorizedError
+from app.core.errors import (
+    AppError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
 from app.db.session import set_github_installation_context, set_tenant_context
-from app.modules.github.client import GitHubClient, LiveGitHubClient, MockGitHubClient
+from app.modules.github.client import GitHubClient, GitHubClientError, LiveGitHubClient
 from app.modules.github.models import GitHubEvent, GitHubInstallation
 from app.modules.github.repository import GitHubRepositoryStore
 from app.modules.github.schemas import (
@@ -37,7 +43,9 @@ def verify_webhook_signature(
         "sha256="
         + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     )
-    if not hmac.compare_digest(expected, signature_header):
+    if not signature_header.isascii() or not hmac.compare_digest(
+        expected, signature_header
+    ):
         raise UnauthorizedError(
             "INVALID_SIGNATURE", "Invalid GitHub webhook signature."
         )
@@ -61,6 +69,7 @@ class GitHubService:
         self.repo = GitHubRepositoryStore(session)
         self.org_repo = OrgRepository(session)
         self.project_service = ProjectService(session)
+        self.client: GitHubClient | None
         if client is not None:
             self.client = client
         elif settings.github_app_id and settings.github_private_key:
@@ -69,15 +78,28 @@ class GitHubService:
                 settings.github_private_key.get_secret_value(),
             )
         else:
-            self.client = MockGitHubClient()
+            self.client = None
+
+    def _authorized_client(self, org_id: UUID, installation_id: int) -> GitHubClient:
+        if self.settings.github_installation_orgs.get(installation_id) != org_id:
+            raise ForbiddenError(
+                "INSTALLATION_DENIED",
+                "Installation is not configured for this organisation.",
+            )
+        if self.client is None:
+            raise AppError(503, "GITHUB_UNAVAILABLE", "GitHub App is not configured.")
+        return self.client
 
     async def connect_installation(
         self, tenant: TenantContext, payload: ConnectInstallationRequest
     ) -> InstallationResponse:
+        client = self._authorized_client(tenant.org_id, payload.installation_id)
         existing = await self.repo.get_installation_by_external_id(
             payload.installation_id
         )
-        if existing is not None and existing.status == "active":
+        if existing is not None and (
+            existing.org_id != tenant.org_id or existing.status == "active"
+        ):
             raise ConflictError(
                 "INSTALLATION_EXISTS", "GitHub installation already connected."
             )
@@ -96,11 +118,14 @@ class GitHubService:
             self.session.add(inst)
             await self.session.flush()
 
-        repos = payload.initial_repos or await self.client.list_installation_repos(
-            payload.installation_id
-        )
+        try:
+            repos = await client.list_installation_repos(payload.installation_id)
+        except GitHubClientError as exc:
+            raise AppError(
+                502, "GITHUB_UNAVAILABLE", "GitHub repository lookup failed."
+            ) from exc
         for r in repos:
-            lang = str(r.get("language", "")).strip().lower()
+            lang = str(r.get("language") or "").strip().lower()
             skills = [lang] if lang else []
             await self.repo.upsert_repo(
                 org_id=tenant.org_id,
@@ -134,7 +159,13 @@ class GitHubService:
             )
         inst.status = "disconnected"
         inst.disconnected_at = datetime.now(UTC)
-        await self.client.revoke_installation(inst.installation_id)
+        client = self._authorized_client(tenant.org_id, inst.installation_id)
+        try:
+            await client.revoke_installation(inst.installation_id)
+        except GitHubClientError as exc:
+            raise AppError(
+                502, "GITHUB_UNAVAILABLE", "GitHub disconnect failed."
+            ) from exc
         await self.org_repo.add_audit_log(
             org_id=tenant.org_id,
             actor_user_id=tenant.user_id,
@@ -145,8 +176,13 @@ class GitHubService:
         )
         return InstallationResponse.model_validate(inst)
 
-    async def list_repositories(self, org_id: UUID) -> list[RepositoryResponse]:
-        rows = await self.repo.list_repos(org_id)
+    async def list_repositories(
+        self, tenant: TenantContext
+    ) -> list[RepositoryResponse]:
+        rows = await self.repo.list_repos(
+            tenant.org_id,
+            None if tenant.role in ("owner", "admin") else tenant.membership_id,
+        )
         return [RepositoryResponse.model_validate(r) for r in rows]
 
     async def update_repository(
@@ -158,10 +194,19 @@ class GitHubService:
         repo = await self.repo.get_repo(tenant.org_id, repo_uuid)
         if repo is None:
             raise NotFoundError("REPOSITORY_NOT_FOUND", "Repository not found.")
+        if repo.project_id is not None:
+            await self.project_service._require_project_access(
+                tenant, repo.project_id, require_manage=True
+            )
+        if tenant.role not in ("owner", "admin") and (
+            repo.project_id is None or "project_id" in payload.model_fields_set
+        ):
+            raise ForbiddenError()
         if payload.project_id is not None:
             await self.project_service._require_project_access(
                 tenant, payload.project_id, require_manage=True
             )
+        if "project_id" in payload.model_fields_set:
             repo.project_id = payload.project_id
         if payload.is_selected is not None:
             repo.is_selected = payload.is_selected
@@ -198,7 +243,12 @@ class GitHubService:
             else ""
         )
         verify_webhook_signature(raw_body, signature_header, secret)
-        if not delivery_id or not event_type:
+        if (
+            not delivery_id
+            or len(delivery_id) > 120
+            or not event_type
+            or len(event_type) > 60
+        ):
             return {"status": "ignored"}
 
         payload: dict[str, Any] = json.loads(raw_body.decode("utf-8"))
@@ -210,7 +260,12 @@ class GitHubService:
         async with self.session.begin():
             await set_github_installation_context(self.session, ext_inst_id)
             inst = await self.repo.get_installation_by_external_id(ext_inst_id)
-            if inst is None or inst.status != "active":
+            if (
+                inst is None
+                or inst.status != "active"
+                or self.settings.github_installation_orgs.get(ext_inst_id)
+                != inst.org_id
+            ):
                 return {"status": "ignored"}
 
             await set_tenant_context(self.session, inst.org_id)

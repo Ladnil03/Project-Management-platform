@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import TenantContext
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
@@ -78,9 +79,13 @@ class SchedulingService:
         await self.project_service._require_project_access(
             tenant, project_id, require_manage=True
         )
-        tasks, _ = await self.task_repo.list_tasks(
+        tasks, total = await self.task_repo.list_tasks(
             tenant.org_id, project_id, status=None, priority=None, limit=500, offset=0
         )
+        if total > len(tasks):
+            raise ValidationAppError(
+                "PROJECT_TOO_LARGE", "Scheduling supports up to 500 tasks per project."
+            )
         active_tasks = [t for t in tasks if t.status != "done"]
         task_ids = [t.id for t in active_tasks]
         assign_rows = await self.task_repo.list_assignments_for_tasks(
@@ -128,7 +133,8 @@ class SchedulingService:
         ]
 
         horizon_start = payload.horizon_start or date.today()
-        result = solve_project_schedule(
+        result = await run_in_threadpool(
+            solve_project_schedule,
             tasks=schedulable,
             edges=edges,
             calendars=calendars,
@@ -145,6 +151,7 @@ class SchedulingService:
                 f"SCHEDULE_{result.solver_status}", result.error_message
             )
 
+        await self.project_repo.lock_project(tenant.org_id, project_id)
         version = await self.repo.next_version(tenant.org_id, project_id)
         schedule = await self.repo.create_schedule(
             org_id=tenant.org_id,
@@ -204,8 +211,12 @@ class SchedulingService:
         await self.project_service._require_project_access(
             tenant, schedule.project_id, require_manage=True
         )
-        if schedule.status == "approved":
-            raise ConflictError("ALREADY_APPROVED", "Schedule is already approved.")
+        await self.project_repo.lock_project(tenant.org_id, schedule.project_id)
+        await self.session.refresh(schedule)
+        if schedule.status != "draft":
+            raise ConflictError(
+                "ALREADY_APPROVED", "Only draft schedules can be approved."
+            )
         await self.repo.supersede_approved(tenant.org_id, schedule.project_id)
         schedule.status = "approved"
         schedule.approved_by_id = tenant.user_id

@@ -167,15 +167,7 @@ class TaskService:
                     "FORBIDDEN",
                     "Members can only update status of tasks assigned to them.",
                 )
-            non_status_fields = (
-                payload.title,
-                payload.description,
-                payload.priority,
-                payload.estimated_hours,
-                payload.due_date,
-                payload.position,
-            )
-            if any(v is not None for v in non_status_fields):
+            if payload.model_fields_set != {"status"} or payload.status is None:
                 raise ForbiddenError(
                     "FORBIDDEN", "Members can only update task status."
                 )
@@ -253,6 +245,7 @@ class TaskService:
         await self.project_service._require_project_access(
             tenant, successor.project_id, require_manage=True
         )
+        await self.project_repo.lock_project(tenant.org_id, successor.project_id)
         existing = await self.repo.get_dependency(
             tenant.org_id, predecessor_id, task_id
         )

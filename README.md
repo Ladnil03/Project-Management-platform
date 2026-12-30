@@ -1,13 +1,19 @@
-# AI-Powered Project Management Platform
+# Project Management Platform
 
-Phase 0 provides a development environment and a system status page. Project management, AI assistance and scheduling are future phases.
+Create organizations and projects, manage tasks and dependencies, review AI-generated task drafts, recommend assignees, and generate schedules. The app also supports signed GitHub webhooks and project risk alerts.
 
-Follow [initial setup](docs/SETUP.md), then run from the repository root.
+The React client talks to FastAPI. Neon PostgreSQL stores application data and pgvector embeddings. Upstash Redis handles rate limiting and Celery delivery. The worker uses Groq's `openai/gpt-oss-120b` model for decomposition. A manager reviews drafts before they become tasks.
 
-```sh
-docker compose up --build --wait
-```
+## Run locally
 
-Open [System status](http://localhost:5173) or [OpenAPI documentation](http://localhost:8000/docs).
+Follow the [native setup guide](docs/SETUP.md) for credentials and migrations. Use Python 3.12, uv, and Node.js 24. Start these processes in separate terminals.
 
-[Progress](docs/PROGRESS.md) · [Architecture and proposed permissions](docs/ARCHITECTURE.md) · [Database diagram](docs/DATABASE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Decisions](docs/decisions/) · [Requirements](PROJECT_SPEC.md)
+| Directory | Command |
+|---|---|
+| `backend` | `uv run --locked --env-file ../.env uvicorn app.main:app --reload` |
+| `backend` | `uv run --locked --env-file ../.env celery -A app.worker:worker worker --pool=solo --loglevel=INFO` |
+| `frontend` | `npm run dev` |
+
+Open [the application](http://localhost:5173) and [API docs](http://127.0.0.1:8000/docs). On Windows use `npm.cmd` if PowerShell blocks npm scripts.
+
+[Testing](docs/TESTING.md) · [Deployment and recovery](docs/SETUP.md#production) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Database](docs/DATABASE.md) · [Limitations](docs/KNOWN_ISSUES.md)

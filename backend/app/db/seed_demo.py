@@ -5,6 +5,7 @@ Usage:
 """
 
 import asyncio
+import os
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -20,6 +21,9 @@ from app.modules.tasks.models import Assignment, Task
 
 
 async def seed() -> None:
+    password = os.environ.get("DEMO_PASSWORD", "")
+    if not 12 <= len(password) <= 128:
+        raise ValueError("Set a unique DEMO_PASSWORD between 12 and 128 characters.")
     settings = Settings()
     engine = create_async_engine(
         settings.database_url, connect_args=settings.db_connect_args
@@ -38,7 +42,7 @@ async def seed() -> None:
 
             owner = User(
                 email="demo@example.com",
-                password_hash=hash_password("DemoPassword123!"),
+                password_hash=hash_password(password),
                 full_name="Demo Manager (Sample)",
             )
             session.add(owner)
@@ -94,7 +98,7 @@ async def seed() -> None:
                     source="manual",
                 )
             )
-            print("Seeded demo@example.com / DemoPassword123!")
+            print("Seeded demo@example.com")
     finally:
         await engine.dispose()
 

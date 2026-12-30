@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class GenerateScheduleRequest(BaseModel):
-    horizon_start: date | None = None
+    horizon_start: date | None = Field(default=None, le=date(9998, 12, 31))
     horizon_days: int = Field(default=90, ge=7, le=365)
     time_limit_seconds: float = Field(default=10.0, gt=0.1, le=60.0)
 

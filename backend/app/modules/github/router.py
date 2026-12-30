@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 
 from app.core.deps import SessionDep, TenantContext, TenantDep, require_roles
+from app.core.errors import AppError
 from app.modules.github.schemas import (
     ConnectInstallationRequest,
     InstallationResponse,
@@ -23,7 +24,12 @@ ManagerPlusDep = Annotated[
 
 @router.post("/github/webhooks")
 async def github_webhook(request: Request, session: SessionDep) -> dict[str, str]:
-    raw_body = await request.body()
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 25 * 1024 * 1024:
+            raise AppError(413, "PAYLOAD_TOO_LARGE", "Webhook payload too large.")
+        body.extend(chunk)
+    raw_body = bytes(body)
     return await GitHubService(session, request.app.state.settings).process_webhook(
         raw_body=raw_body,
         signature_header=request.headers.get("X-Hub-Signature-256"),
@@ -37,7 +43,7 @@ async def github_webhook(request: Request, session: SessionDep) -> dict[str, str
     response_model=list[InstallationResponse],
 )
 async def list_installations(
-    request: Request, tenant: TenantDep
+    request: Request, tenant: AdminOrOwnerDep
 ) -> list[InstallationResponse]:
     return await GitHubService(
         tenant.session, request.app.state.settings
@@ -82,7 +88,7 @@ async def list_repositories(
 ) -> list[RepositoryResponse]:
     return await GitHubService(
         tenant.session, request.app.state.settings
-    ).list_repositories(tenant.org_id)
+    ).list_repositories(tenant)
 
 
 @router.patch(

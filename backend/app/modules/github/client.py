@@ -80,7 +80,9 @@ class LiveGitHubClient:
         }
         url = f"https://api.github.com/app/installations/{installation_id}"
         async with httpx.AsyncClient(timeout=15) as client:
-            await client.delete(url, headers=headers)
+            response = await client.delete(url, headers=headers)
+        if response.status_code not in (204, 404):
+            raise GitHubClientError("GitHub installation revocation failed.")
 
 
 class MockGitHubClient:

@@ -153,7 +153,7 @@ def test_repeated_execution_identical_outputs() -> None:
 @pytest.mark.asyncio
 @pytest.mark.skipif(
     os.getenv("RUN_PG_TESTS") != "1",
-    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 inside Compose).",
+    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 with isolated test services).",
 )
 async def test_phase2b_stale_recommendation_and_rls() -> None:
     async with (
@@ -266,7 +266,9 @@ async def test_phase2b_stale_recommendation_and_rls() -> None:
 
         # RLS check: Org B cannot see Org A's skills or leaves
         settings = Settings()
-        engine = create_async_engine(settings.database_url)
+        engine = create_async_engine(
+            settings.database_url, connect_args=settings.db_connect_args
+        )
         try:
             async with engine.connect() as conn, conn.begin():
                 await conn.execute(

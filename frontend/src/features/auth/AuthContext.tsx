@@ -8,10 +8,12 @@ import {
 } from "react";
 import {
   apiFetch,
-  getCookie,
+  refreshSession,
   registerTokenListener,
   setAccessToken,
 } from "../../lib/api";
+
+import { queryClient } from "../../lib/queryClient";
 
 export interface User {
   id: string;
@@ -77,33 +79,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [setActiveOrgId]);
 
   useEffect(() => {
-    registerTokenListener((tok) => {
+    let active = true;
+    const unsubscribe = registerTokenListener((tok) => {
       if (!tok) {
+        queryClient.clear();
         setUser(null);
         setOrgs([]);
       }
     });
     async function bootstrap() {
-      const csrf = getCookie("csrf_token");
-      if (!csrf) {
-        setLoading(false);
-        return;
-      }
       try {
-        const data = await apiFetch<AuthResponse>("/api/v1/auth/refresh", {
-          method: "POST",
-        });
-        setAccessToken(data.access_token);
+        const data = await refreshSession();
+        if (!active || !data) return;
         setUser(data.user);
         await refreshOrgs();
       } catch {
+        if (!active) return;
         setAccessToken(null);
         setUser(null);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     void bootstrap();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [refreshOrgs]);
 
   const login = useCallback(
@@ -112,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      queryClient.clear();
       setAccessToken(data.access_token);
       setUser(data.user);
       await refreshOrgs();
@@ -125,6 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: JSON.stringify({ email, password, full_name: fullName }),
       });
+      queryClient.clear();
       setAccessToken(data.access_token);
       setUser(data.user);
       await refreshOrgs();
@@ -139,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(null);
       setUser(null);
       setOrgs([]);
+      queryClient.clear();
       localStorage.removeItem("pm_active_org_id");
     }
   }, []);

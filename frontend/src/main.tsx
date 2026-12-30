@@ -1,5 +1,6 @@
 import "./style.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -16,11 +17,9 @@ import { ProjectsPage } from "./features/projects/ProjectsPage";
 import { ScheduleTimelinePage } from "./features/scheduling/ScheduleTimelinePage";
 import { AppLayout } from "./layouts/AppLayout";
 
-const client = new QueryClient();
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
           <Routes>

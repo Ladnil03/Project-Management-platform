@@ -21,6 +21,10 @@ npm test
 npm run build
 ```
 
-Local tests use a mocked readiness probe and browser fetch. They check configuration, correlation, failure redaction and UI recovery. The CI workflow separately starts a clean Compose project, checks service health, validates the proxy, revision and runtime role, then reapplies migrations.
+Unit tests run without service credentials. For the integration suite, provision a disposable database at the current migration head and an isolated Redis instance. Supply runtime settings as described in [setup](SETUP.md), set `RUN_PG_TESTS=1`, and run pytest again. These tests create records. Keep the live Neon and Upstash credentials out of this environment. Use `COOKIE_SECURE=false` for HTTP tests. The AI and GitHub tests substitute test clients.
 
-For manual recovery testing on an isolated development stack stop Redis with `docker compose stop redis`. Confirm liveness stays available and readiness returns 503. Restart with `docker compose start redis` and use Check again. Preserve existing database volumes.
+For browser testing, start the API and Vite against those test services. From `frontend` run `npx playwright install chromium` and `npx playwright test`. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. The test registers an account, creates a project and task, and checks session recovery after reload.
+
+From `backend` run `uv run python -m evals.run_eval --mode mock` for the offline AI fixtures. The deterministic provider tests validation and scoring. It cannot establish live model quality. Run `uv run python tests/load_test.py --requests 100 --concurrency 10` only against a local test API. The default target checks readiness.
+
+GitHub Actions starts native PostgreSQL with pgvector and Redis on the runner. It runs migrations under a separate owner and executes database tests with the restricted runtime role. No cloud credentials are needed.

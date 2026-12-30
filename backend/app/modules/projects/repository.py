@@ -36,6 +36,14 @@ class ProjectRepository:
         await self.session.flush()
         return project
 
+    async def lock_project(self, org_id: UUID, project_id: UUID) -> None:
+        # Serialize operations that read and then change a project-wide invariant.
+        await self.session.execute(
+            select(Project.id)
+            .where(Project.org_id == org_id, Project.id == project_id)
+            .with_for_update()
+        )
+
     async def get_project(self, org_id: UUID, project_id: UUID) -> Project | None:
         result = await self.session.execute(
             select(Project).where(Project.org_id == org_id, Project.id == project_id)

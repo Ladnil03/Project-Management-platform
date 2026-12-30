@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ScenarioType = Literal[
     "extra_leave",
@@ -21,7 +21,18 @@ class SimulateRequest(BaseModel):
     new_estimated_hours: float | None = Field(default=None, gt=0, le=1000)
     new_task_title: str | None = Field(default=None, min_length=2, max_length=200)
     new_task_hours: float | None = Field(default=None, gt=0, le=1000)
-    horizon_start: date | None = None
+    horizon_start: date | None = Field(default=None, le=date(9998, 12, 31))
+
+    @model_validator(mode="after")
+    def validate_leave(self) -> "SimulateRequest":
+        if self.scenario_type == "extra_leave" and (
+            not self.leave_start
+            or not self.leave_end
+            or not 0 <= (self.leave_end - self.leave_start).days <= 365
+            or self.leave_end == date.max
+        ):
+            raise ValueError("Select a valid leave period of up to 366 days.")
+        return self
 
 
 class SimulationResponse(BaseModel):

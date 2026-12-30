@@ -72,7 +72,8 @@ async def get_tenant_context(
         )
 
 
-TenantDep = Annotated[TenantContext, Depends(get_tenant_context)]
+# Commit before FastAPI sends a success response, including on write failures.
+TenantDep = Annotated[TenantContext, Depends(get_tenant_context, scope="function")]
 
 
 def require_roles(*allowed_roles: str) -> Callable[[TenantDep], TenantContext]:

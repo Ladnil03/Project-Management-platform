@@ -280,7 +280,7 @@ def upgrade() -> None:
         )
 
     op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO pm_runtime"
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON skills, user_skills, task_skills, availability, leaves, allocation_weights, recommendations, recommendation_decisions TO pm_runtime"
     )
 
 

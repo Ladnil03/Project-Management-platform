@@ -76,7 +76,7 @@ def test_wrap_untrusted_requirement_neutralizes_closing_tag() -> None:
 @pytest.mark.asyncio
 @pytest.mark.skipif(
     os.getenv("RUN_PG_TESTS") != "1",
-    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 inside Compose).",
+    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 with isolated test services).",
 )
 async def test_phase2a_ai_pipeline_approval_and_rls(
     monkeypatch: pytest.MonkeyPatch,
@@ -180,7 +180,9 @@ async def test_phase2a_ai_pipeline_approval_and_rls(
         )
         provider = MockLLMProvider(["{invalid json", valid_json])
         settings = Settings()
-        engine = create_async_engine(settings.database_url)
+        engine = create_async_engine(
+            settings.database_url, connect_args=settings.db_connect_args
+        )
         factory = create_session_factory(engine)
         try:
             async with factory() as session, session.begin():
@@ -229,8 +231,17 @@ async def test_phase2a_ai_pipeline_approval_and_rls(
         assert len(created) == 2
         assert created[1]["predecessor_ids"] == [created[0]["id"]]
 
+        repeated = await client.post(
+            f"/api/v1/orgs/{org_a['id']}/projects/{proj_a['id']}/ai/jobs/{job_id}/approve",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={"tasks": drafts},
+        )
+        assert repeated.status_code == 409
+
         # Verify llm_calls RLS with pm_runtime
-        engine2 = create_async_engine(settings.database_url)
+        engine2 = create_async_engine(
+            settings.database_url, connect_args=settings.db_connect_args
+        )
         try:
             async with engine2.connect() as conn, conn.begin():
                 await conn.execute(

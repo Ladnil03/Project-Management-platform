@@ -1,5 +1,8 @@
 import hashlib
 import math
+import os
+from functools import lru_cache
+from threading import Lock
 from typing import Protocol
 
 
@@ -13,14 +16,26 @@ class SentenceTransformerProvider:
     def __init__(self, model_name: str = "all-MiniLM-L6-v2") -> None:
         self.model_name = model_name
         self._model: object | None = None
+        self._lock = Lock()
 
     def embed(self, text: str) -> list[float]:
-        if self._model is None:
-            from sentence_transformers import SentenceTransformer
+        with self._lock:
+            if self._model is None:
+                from sentence_transformers import SentenceTransformer
 
-            self._model = SentenceTransformer(self.model_name)
-        vec = self._model.encode(text, normalize_embeddings=True)  # type: ignore[attr-defined]
+                self._model = SentenceTransformer(
+                    self.model_name, local_files_only=True
+                )
+            vec = self._model.encode(text, normalize_embeddings=True)  # type: ignore[attr-defined]
+        if len(vec) != 384:
+            raise ValueError("The skill model must produce 384-dimensional vectors.")
         return [float(x) for x in vec.tolist()]
+
+
+@lru_cache(maxsize=1)
+def configured_embedder() -> EmbeddingProvider | None:
+    path = os.getenv("SKILL_MODEL_PATH")
+    return SentenceTransformerProvider(path) if path else None
 
 
 class MockEmbeddingProvider:
@@ -31,6 +46,13 @@ class MockEmbeddingProvider:
         raw = [((digest[i % len(digest)] / 255.0) * 2.0 - 1.0) for i in range(384)]
         norm = math.sqrt(sum(x * x for x in raw)) or 1.0
         return [x / norm for x in raw]
+
+
+def is_legacy_embedding(vector: list[float]) -> bool:
+    # The previous placeholder repeated its 32 values to fill 384 dimensions.
+    return len(vector) == 384 and all(
+        vector[i] == vector[i % 32] for i in range(32, 384)
+    )
 
 
 def cosine_similarity_normalized(

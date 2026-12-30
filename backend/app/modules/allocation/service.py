@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import TenantContext
 from app.core.errors import (
@@ -10,8 +11,12 @@ from app.core.errors import (
     NotFoundError,
     ValidationAppError,
 )
-from app.modules.allocation.embeddings import EmbeddingProvider, MockEmbeddingProvider
-from app.modules.allocation.models import Recommendation, RecommendationDecision
+from app.modules.allocation.embeddings import (
+    EmbeddingProvider,
+    configured_embedder,
+    is_legacy_embedding,
+)
+from app.modules.allocation.models import Recommendation, RecommendationDecision, Skill
 from app.modules.allocation.repository import AllocationRepository
 from app.modules.allocation.schemas import (
     AllocationWeightsSchema,
@@ -59,14 +64,31 @@ class AllocationService:
         self.project_repo = ProjectRepository(session)
         self.task_repo = TaskRepository(session)
         self.task_service = TaskService(session)
-        self.embedder: EmbeddingProvider = embedder or MockEmbeddingProvider()
+        self.embedder = embedder or configured_embedder()
+
+    async def _embed(self, name: str) -> list[float] | None:
+        if self.embedder is None:
+            return None
+        return await run_in_threadpool(self.embedder.embed, name.strip().lower())
+
+    async def _vectors(self, skills: list[Skill]) -> list[list[float]]:
+        if self.embedder is None:
+            return []
+        vectors = []
+        for skill in skills:
+            # Refresh legacy deterministic vectors before using them for ranking.
+            if skill.embedding is None or is_legacy_embedding(skill.embedding):
+                skill.embedding = await self._embed(skill.name)
+            if skill.embedding is not None:
+                vectors.append([float(v) for v in skill.embedding])
+        return vectors
 
     async def list_skills(self, org_id: UUID) -> list[SkillResponse]:
         rows = await self.repo.list_skills(org_id)
         return [SkillResponse.model_validate(s) for s in rows]
 
     async def create_skill(self, org_id: UUID, name: str) -> SkillResponse:
-        vec = self.embedder.embed(name)
+        vec = await self._embed(name)
         skill = await self.repo.get_or_create_skill(org_id, name, vec)
         return SkillResponse.model_validate(skill)
 
@@ -74,9 +96,9 @@ class AllocationService:
         self, tenant: TenantContext, skill_names: list[str]
     ) -> list[SkillResponse]:
         skills = []
-        for raw in skill_names:
+        for raw in dict.fromkeys(name.strip().lower() for name in skill_names):
             if raw.strip():
-                vec = self.embedder.embed(raw)
+                vec = await self._embed(raw)
                 skills.append(
                     await self.repo.get_or_create_skill(tenant.org_id, raw, vec)
                 )
@@ -99,9 +121,9 @@ class AllocationService:
             tenant, task.project_id, require_manage=True
         )
         skills = []
-        for raw in skill_names:
+        for raw in dict.fromkeys(name.strip().lower() for name in skill_names):
             if raw.strip():
-                vec = self.embedder.embed(raw)
+                vec = await self._embed(raw)
                 skills.append(
                     await self.repo.get_or_create_skill(tenant.org_id, raw, vec)
                 )
@@ -155,6 +177,8 @@ class AllocationService:
 
     async def list_leaves(self, tenant: TenantContext) -> list[LeaveResponse]:
         rows = await self.repo.list_leaves(tenant.org_id)
+        if tenant.role == "member":
+            rows = [r for r in rows if r.membership_id == tenant.membership_id]
         return [LeaveResponse.model_validate(r) for r in rows]
 
     async def update_leave_status(
@@ -220,20 +244,21 @@ class AllocationService:
                     lv.start_date, lv.end_date
                 )
 
+        member_skills, member_hours, history_skills = await self.repo.candidate_data(
+            org_id, mids, {tid for rows in raw_history.values() for tid, _, _ in rows}
+        )
         inputs: list[CandidateInput] = []
         for m, u in members:
-            u_skills = await self.repo.get_user_skills(org_id, m.id)
-            avail_rows = await self.repo.get_availability(org_id, m.id)
-            weekly = {r.weekday: r.hours_per_day for r in avail_rows}
+            u_skills = member_skills.get(m.id, [])
+            weekly = member_hours.get(m.id, {})
 
             hist_samples: list[HistoricalTaskSample] = []
             for hist_tid, est, act in raw_history.get(m.id, []):
-                ts = await self.repo.get_task_skills(org_id, hist_tid)
                 hist_samples.append(
                     HistoricalTaskSample(
                         estimated_hours=est,
                         actual_hours=act,
-                        skill_names={s.name for s in ts},
+                        skill_names=history_skills.get(hist_tid, set()),
                     )
                 )
 
@@ -243,9 +268,7 @@ class AllocationService:
                     full_name=u.full_name,
                     email=u.email,
                     skills={s.name for s in u_skills},
-                    skill_embeddings=[
-                        list(s.embedding) for s in u_skills if s.embedding is not None
-                    ],
+                    skill_embeddings=await self._vectors(u_skills),
                     weekly_hours=weekly,
                     leave_dates=leaves_by_member.get(m.id, set()),
                     assigned_hours_in_window=booked.get(m.id, 0.0),
@@ -268,11 +291,17 @@ class AllocationService:
         )
 
         win_start = payload.window_start or date.today()
+        if win_start > date.max - timedelta(days=7):
+            raise ValidationAppError("INVALID_WINDOW", "Start date is out of range.")
         win_end = payload.window_end or (
             task.due_date
             if task.due_date and task.due_date >= win_start
             else win_start + timedelta(days=6)
         )
+        if not 0 <= (win_end - win_start).days <= 365 or win_end == date.max:
+            raise ValidationAppError(
+                "INVALID_WINDOW", "Choose a window of up to 366 days."
+            )
 
         task_skills = await self.repo.get_task_skills(tenant.org_id, task.id)
         weights_schema = await self.get_weights(tenant.org_id)
@@ -292,9 +321,7 @@ class AllocationService:
                 estimated_hours=task.estimated_hours,
                 priority=task.priority,
                 required_skills={s.name for s in task_skills},
-                task_skill_embeddings=[
-                    list(s.embedding) for s in task_skills if s.embedding is not None
-                ],
+                task_skill_embeddings=await self._vectors(task_skills),
                 window_start=win_start,
                 window_end=win_end,
             ),
@@ -381,11 +408,17 @@ class AllocationService:
 
         # Revalidate eligibility and current availability before confirming assignment
         win_start = payload.window_start or date.today()
+        if win_start > date.max - timedelta(days=7):
+            raise ValidationAppError("INVALID_WINDOW", "Start date is out of range.")
         win_end = payload.window_end or (
             task.due_date
             if task.due_date and task.due_date >= win_start
             else win_start + timedelta(days=6)
         )
+        if not 0 <= (win_end - win_start).days <= 365 or win_end == date.max:
+            raise ValidationAppError(
+                "INVALID_WINDOW", "Choose a window of up to 366 days."
+            )
         candidates = await self._build_candidate_inputs(
             tenant.org_id, project.id, project.visibility == "private", task.id
         )

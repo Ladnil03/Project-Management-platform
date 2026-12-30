@@ -5,11 +5,17 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.models import BackgroundJob, LLMCall
+from app.modules.orgs.models import Organisation
 
 
 class AIRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def lock_quota(self, org_id: UUID) -> None:
+        await self.session.execute(
+            select(Organisation.id).where(Organisation.id == org_id).with_for_update()
+        )
 
     async def count_org_jobs_last_24h(self, org_id: UUID) -> int:
         since = datetime.now(UTC) - timedelta(hours=24)
@@ -33,12 +39,15 @@ class AIRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_job(self, org_id: UUID, job_id: UUID) -> BackgroundJob | None:
-        result = await self.session.execute(
-            select(BackgroundJob).where(
-                BackgroundJob.org_id == org_id, BackgroundJob.id == job_id
-            )
+    async def get_job(
+        self, org_id: UUID, job_id: UUID, *, lock: bool = False
+    ) -> BackgroundJob | None:
+        stmt = select(BackgroundJob).where(
+            BackgroundJob.org_id == org_id, BackgroundJob.id == job_id
         )
+        if lock:
+            stmt = stmt.with_for_update()
+        result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
     async def create_job(

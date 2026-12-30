@@ -83,7 +83,14 @@ class GroqProvider:
                     completion_tokens=int(usage.get("completion_tokens", 0)),
                     latency_ms=int((monotonic() - start) * 1000),
                 )
-            except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+            except (
+                httpx.HTTPError,
+                KeyError,
+                IndexError,
+                ValueError,
+                TypeError,
+                AttributeError,
+            ) as exc:
                 last_exc = exc
                 if attempt < self.max_retries:
                     await asyncio.sleep(0.5 * (2**attempt))

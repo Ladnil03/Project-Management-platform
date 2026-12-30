@@ -1,11 +1,11 @@
-name: Foundation
+name: Project checks
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -23,6 +23,7 @@ jobs:
           uv run --locked ruff format --check .
           uv run --locked mypy app tests migrations
           uv run --locked pytest -q
+          uv run --locked alembic heads
       - name: Frontend
         working-directory: frontend
         run: |
@@ -31,15 +32,41 @@ jobs:
           npm run lint
           npm test
           npm run build
-      - name: Clean database and stack smoke test
+          npm audit --audit-level=high
+      - name: Start isolated PostgreSQL and Redis
         run: |
-          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
-          export APP_DB_PASSWORD=$(openssl rand -hex 32)
-          trap 'docker compose down' EXIT
-          docker compose config --quiet
-          docker compose up --build --wait --wait-timeout 180
-          curl -fsS http://localhost:8000/api/v1/health/live | grep -q alive
-          curl -fsS http://localhost:5173/api/v1/health/ready | grep -q ready
-          docker compose exec -T db psql -U postgres -d pm -Atc "SELECT version_num FROM alembic_version" | grep -qx 0001
-          docker compose exec -T db psql -U postgres -d pm -Atc "SELECT NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole) FROM pg_roles WHERE rolname='pm_runtime'" | grep -qx t
-          docker compose run --rm --no-deps migrate alembic upgrade head
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16-pgvector redis-server
+          sudo pg_ctlcluster 16 main start || sudo pg_ctlcluster 16 main status
+          sudo systemctl start redis-server
+          redis-cli ping | grep -qx PONG
+          owner=$(openssl rand -hex 32)
+          runtime=$(openssl rand -hex 32)
+          echo "::add-mask::$owner"
+          echo "::add-mask::$runtime"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE pm_migrate LOGIN PASSWORD '$owner'"
+          sudo -u postgres createdb -O pm_migrate pm
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d pm -c 'CREATE EXTENSION vector'
+          sudo -u postgres env APP_DB_PASSWORD="$runtime" psql -v ON_ERROR_STOP=1 -d pm < infra/init.sql
+          cd backend
+          export DB_HOST=127.0.0.1 DB_USER=pm_migrate DB_PASSWORD="$owner"
+          uv run --locked alembic upgrade head
+          uv run --locked alembic current --check-heads
+          echo "DB_HOST=$DB_HOST" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=$runtime" >> "$GITHUB_ENV"
+          echo "REDIS_URL=redis://127.0.0.1:6379/0" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Database and tenant isolation tests
+        working-directory: backend
+        run: RUN_PG_TESTS=1 uv run --locked pytest -q
+      - name: Browser workflow
+        run: |
+          (cd backend && exec .venv/bin/uvicorn app.main:app --host 127.0.0.1) &
+          api=$!
+          cd frontend
+          npx playwright install --with-deps chromium
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --strictPort &
+          web=$!
+          trap 'kill "$web" "$api" || true' EXIT
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/api/v1/health/ready
+          E2E_BASE_URL=http://127.0.0.1:5173 npx playwright test

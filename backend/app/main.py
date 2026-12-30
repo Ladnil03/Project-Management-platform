@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import sentry_sdk
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
@@ -17,12 +18,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.config import Settings
+from app.config import HttpSettings, Settings
 from app.core.errors import AppError
 from app.db.session import create_session_factory
 from app.modules.ai.router import router as ai_router
 from app.modules.allocation.router import router as allocation_router
 from app.modules.analytics.router import router as analytics_router
+from app.modules.auth.router import clear_auth_cookies
 from app.modules.auth.router import router as auth_router
 from app.modules.github.router import router as github_router
 from app.modules.orgs.router import router as orgs_router
@@ -45,10 +47,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     cache = Redis.from_url(settings.redis_url.get_secret_value())
 
-    async def probe() -> None:
+    async def probe_database() -> None:
         async with engine.connect() as conn:
-            await conn.execute(text("SELECT '[1]'::vector"))
-        await cache.ping()
+            safe_role = await conn.scalar(
+                text("""
+                SELECT NOT (rolsuper OR rolbypassrls) AND '[1]'::vector IS NOT NULL
+                AND row_security_active('public.projects')
+                AND row_security_active('public.memberships')
+                FROM pg_roles WHERE rolname = current_user
+            """)
+            )
+            if not safe_role:
+                raise SQLAlchemyError("Tenant isolation is unavailable.")
+
+    async def probe() -> None:
+        # The managed database and Redis can both be cold on the first request.
+        await asyncio.gather(probe_database(), cache.ping())
 
     app.state.settings = settings
     app.state.session_factory = create_session_factory(engine)
@@ -66,7 +80,7 @@ app = FastAPI(title="Project Management", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=HttpSettings().cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -95,7 +109,21 @@ def failure(
 
 @app.exception_handler(AppError)
 async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
-    return failure(request, exc.status_code, exc.code, exc.message, exc.details)
+    response = failure(request, exc.status_code, exc.code, exc.message, exc.details)
+    if request.url.path == "/api/v1/auth/refresh" and exc.status_code == 401:
+        clear_auth_cookies(response)
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # FastAPI's default response can include the rejected password or other input.
+    fields = [{"loc": e["loc"], "type": e["type"]} for e in exc.errors()]
+    return failure(
+        request, 422, "VALIDATION_ERROR", "Invalid request.", {"fields": fields}
+    )
 
 
 @app.middleware("http")
@@ -120,6 +148,9 @@ async def trace(
     if hasattr(request.app.state, "latencies"):
         request.app.state.latencies.append(duration_ms)
     response.headers["X-Request-ID"] = request.state.request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
     logger.info(
         json.dumps(
             {
@@ -143,7 +174,7 @@ async def live() -> dict[str, str]:
 )
 async def ready(request: Request) -> Response:
     try:
-        async with asyncio.timeout(8):
+        async with asyncio.timeout(15):
             await request.app.state.probe()
     except (OSError, RedisError, SQLAlchemyError) as exc:
         logger.warning(

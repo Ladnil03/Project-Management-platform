@@ -40,6 +40,7 @@ export function ScheduleTimelinePage() {
   >("new_urgent_task");
   const [simResult, setSimResult] = useState<{
     id: string;
+    scenario_type: string;
     before_summary: { total_lateness_hours?: number; solver_status?: string };
     after_summary: { total_lateness_hours?: number; solver_status?: string };
   } | null>(null);
@@ -103,6 +104,7 @@ export function ScheduleTimelinePage() {
     mutationFn: () =>
       apiFetch<{
         id: string;
+        scenario_type: string;
         before_summary: {
           total_lateness_hours?: number;
           solver_status?: string;
@@ -288,7 +290,9 @@ export function ScheduleTimelinePage() {
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="new_urgent_task">New urgent task arrives</option>
-              <option value="unavailable_member">Developer unavailable</option>
+              <option value="unavailable_member">
+                My unavailability (preview only)
+              </option>
             </select>
             {simScenario === "new_urgent_task" && (
               <>
@@ -328,12 +332,15 @@ export function ScheduleTimelinePage() {
                   ({simResult.after_summary.solver_status})
                 </p>
               </div>
-              <button
-                onClick={() => applySimMutation.mutate(simResult.id)}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white"
-              >
-                Apply simulation
-              </button>
+              {simResult.scenario_type !== "unavailable_member" && (
+                <button
+                  disabled={applySimMutation.isPending}
+                  onClick={() => applySimMutation.mutate(simResult.id)}
+                  className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white"
+                >
+                  Apply simulation
+                </button>
+              )}
             </div>
           )}
         </section>

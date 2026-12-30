@@ -11,6 +11,8 @@ def verify_csrf(request: Request) -> None:
     if (
         not cookie_token
         or not header_token
+        or not cookie_token.isascii()
+        or not header_token.isascii()
         or not hmac.compare_digest(cookie_token, header_token)
     ):
         raise ForbiddenError("CSRF_FAILED", "CSRF validation failed.")

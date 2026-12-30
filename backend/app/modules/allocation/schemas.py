@@ -1,12 +1,16 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+SkillName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
 
 
 class SkillCreateRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: SkillName
 
 
 class SkillResponse(BaseModel):
@@ -17,11 +21,11 @@ class SkillResponse(BaseModel):
 
 
 class SetUserSkillsRequest(BaseModel):
-    skills: list[str] = Field(max_length=30)
+    skills: list[SkillName] = Field(max_length=30)
 
 
 class SetTaskSkillsRequest(BaseModel):
-    skills: list[str] = Field(max_length=20)
+    skills: list[SkillName] = Field(max_length=20)
 
 
 class AvailabilityDayItem(BaseModel):
@@ -32,6 +36,12 @@ class AvailabilityDayItem(BaseModel):
 class SetAvailabilityRequest(BaseModel):
     days: list[AvailabilityDayItem] = Field(min_length=1, max_length=7)
 
+    @model_validator(mode="after")
+    def unique_weekdays(self) -> "SetAvailabilityRequest":
+        if len({d.weekday for d in self.days}) != len(self.days):
+            raise ValueError("Each weekday can only be specified once.")
+        return self
+
 
 class CreateLeaveRequest(BaseModel):
     start_date: date
@@ -40,8 +50,11 @@ class CreateLeaveRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self) -> "CreateLeaveRequest":
-        if self.end_date < self.start_date:
-            raise ValueError("end_date must be >= start_date.")
+        if (
+            not 0 <= (self.end_date - self.start_date).days <= 365
+            or self.end_date == date.max
+        ):
+            raise ValueError("Select a valid leave period of up to 366 days.")
         return self
 
 

@@ -44,7 +44,12 @@ def create_access_token(user_id: UUID, secret: str, expires_minutes: int) -> str
 
 def decode_access_token(token: str, secret: str) -> UUID:
     try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=["HS256"],
+            options={"require": ["sub", "iat", "exp", "type"]},
+        )
     except jwt.PyJWTError as exc:
         raise UnauthorizedError(
             "INVALID_TOKEN", "Invalid or expired access token."

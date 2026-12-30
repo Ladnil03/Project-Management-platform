@@ -13,7 +13,7 @@ from app.main import app, lifespan
 @pytest.mark.asyncio
 @pytest.mark.skipif(
     os.getenv("RUN_PG_TESTS") != "1",
-    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 inside Compose).",
+    reason="Requires live PostgreSQL + Redis (set RUN_PG_TESTS=1 with isolated test services).",
 )
 async def test_phase4_simulation_risks_analytics_and_rls() -> None:
     async with (
@@ -81,6 +81,24 @@ async def test_phase4_simulation_risks_analytics_and_rls() -> None:
         )
 
         # 1. What-if simulation does NOT mutate active schedules
+        other_project = (
+            await client.post(
+                f"/api/v1/orgs/{org_a['id']}/projects",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={"name": "Unrelated project"},
+            )
+        ).json()
+        invalid = await client.post(
+            f"/api/v1/orgs/{org_a['id']}/projects/{other_project['id']}/schedules/simulate",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={
+                "scenario_type": "estimate_override",
+                "task_id": t1["id"],
+                "new_estimated_hours": 10,
+            },
+        )
+        assert invalid.status_code == 422
+
         sim = await client.post(
             f"/api/v1/orgs/{org_a['id']}/projects/{proj['id']}/schedules/simulate",
             headers={"Authorization": f"Bearer {token_a}"},
@@ -133,7 +151,9 @@ async def test_phase4_simulation_risks_analytics_and_rls() -> None:
 
         # 4. RLS check
         settings = Settings()
-        engine = create_async_engine(settings.database_url)
+        engine = create_async_engine(
+            settings.database_url, connect_args=settings.db_connect_args
+        )
         try:
             async with engine.connect() as conn, conn.begin():
                 await conn.execute(

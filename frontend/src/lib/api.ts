@@ -1,3 +1,5 @@
+import type { User } from "../features/auth/AuthContext";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -16,36 +18,69 @@ export function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : null;
 }
 
+interface AuthResponse {
+  access_token: string;
+  user: User;
+}
+
 let inMemoryToken: string | null = null;
+let sessionVersion = 0;
+let refreshRequest: Promise<AuthResponse | null> | null = null;
 let onTokenRefreshed: ((token: string | null) => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
+  sessionVersion++;
+  refreshRequest = null;
   inMemoryToken = token;
 }
 
 export function registerTokenListener(
   cb: (token: string | null) => void,
-): void {
+): () => void {
   onTokenRefreshed = cb;
+  return () => {
+    if (onTokenRefreshed === cb) onTokenRefreshed = null;
+  };
 }
 
-async function tryRefresh(): Promise<string | null> {
+async function rotateToken(version: number): Promise<AuthResponse | null> {
+  if (version !== sessionVersion) return null;
   const csrf = getCookie("csrf_token");
-  if (!csrf) return null;
-  const res = await fetch("/api/v1/auth/refresh", {
-    method: "POST",
-    credentials: "include",
-    headers: { "X-CSRF-Token": csrf },
-  });
-  if (!res.ok) {
-    inMemoryToken = null;
-    onTokenRefreshed?.(null);
+  const response = csrf
+    ? await fetch("/api/v1/auth/refresh", {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRF-Token": csrf },
+      })
+    : null;
+  if (version !== sessionVersion) return null;
+  if (!response?.ok) {
+    if (!response || response.status === 401 || response.status === 403) {
+      setAccessToken(null);
+      onTokenRefreshed?.(null);
+    }
     return null;
   }
-  const data = (await res.json()) as { access_token: string };
+  const data = (await response.json()) as AuthResponse;
+  if (version !== sessionVersion) return null;
   inMemoryToken = data.access_token;
   onTokenRefreshed?.(data.access_token);
-  return data.access_token;
+  return data;
+}
+
+// Share one rotation across concurrent 401s and React StrictMode bootstrap.
+// Web Locks also serialize refresh-cookie use between tabs when available.
+export function refreshSession(): Promise<AuthResponse | null> {
+  if (refreshRequest) return refreshRequest;
+  const version = sessionVersion;
+  const rotate = () => rotateToken(version);
+  const pending = navigator.locks
+    ? navigator.locks.request("pm-session-refresh", rotate)
+    : rotate();
+  refreshRequest = pending.finally(() => {
+    if (sessionVersion === version) refreshRequest = null;
+  });
+  return refreshRequest;
 }
 
 export async function apiFetch<T>(
@@ -53,6 +88,8 @@ export async function apiFetch<T>(
   options: RequestInit = {},
   retry = true,
 ): Promise<T> {
+  const version = sessionVersion;
+  const token = inMemoryToken;
   const headers = new Headers(options.headers);
   if (
     options.body &&
@@ -76,8 +113,9 @@ export async function apiFetch<T>(
   });
 
   if (res.status === 401 && retry && !path.startsWith("/api/v1/auth/")) {
-    const newToken = await tryRefresh();
-    if (newToken) {
+    if (version === sessionVersion && token === inMemoryToken)
+      await refreshSession();
+    if (version === sessionVersion && inMemoryToken) {
       return apiFetch<T>(path, options, false);
     }
   }

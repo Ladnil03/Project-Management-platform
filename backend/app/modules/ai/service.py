@@ -5,10 +5,11 @@ from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
 from app.core.deps import TenantContext
-from app.core.errors import AppError, NotFoundError, ValidationAppError
+from app.core.errors import AppError, ConflictError, NotFoundError, ValidationAppError
 from app.modules.ai.provider import GroqProvider, LLMProvider, LLMProviderError
 from app.modules.ai.repository import AIRepository
 from app.modules.ai.schemas import (
@@ -70,11 +71,22 @@ class AIService:
         await self.project_service._require_project_access(
             tenant, project_id, require_manage=True
         )
+        # Keep the quota check, idempotency lookup and insert in one critical section.
+        await self.repo.lock_quota(tenant.org_id)
         if payload.idempotency_key:
             existing = await self.repo.get_job_by_idempotency(
                 tenant.org_id, payload.idempotency_key
             )
             if existing is not None:
+                if (
+                    existing.project_id != project_id
+                    or existing.input_payload.get("requirement_text")
+                    != payload.requirement_text
+                ):
+                    raise ConflictError(
+                        "IDEMPOTENCY_CONFLICT",
+                        "Use a different key for a different request.",
+                    )
                 return JobStatusResponse.model_validate(existing)
 
         used_today = await self.repo.count_org_jobs_last_24h(tenant.org_id)
@@ -95,7 +107,8 @@ class AIService:
         )
         from app.modules.ai.tasks import run_ai_decomposition
 
-        run_ai_decomposition.apply_async(
+        await run_in_threadpool(
+            run_ai_decomposition.apply_async,
             args=[str(tenant.org_id), str(job.id)],
             countdown=1,
         )
@@ -115,8 +128,12 @@ class AIService:
         job_id: UUID,
         provider: LLMProvider | None = None,
     ) -> None:
-        job = await self.repo.get_job(org_id, job_id)
-        if job is None or job.status not in ("queued", "running"):
+        job = await self.repo.get_job(org_id, job_id, lock=True)
+        if job is None:
+            # If the worker beat the producer's commit, wait for its quota lock.
+            await self.repo.lock_quota(org_id)
+            job = await self.repo.get_job(org_id, job_id, lock=True)
+        if job is None or job.status != "queued":
             return
 
         job.status = "running"
@@ -207,7 +224,7 @@ class AIService:
         await self.project_service._require_project_access(
             tenant, project_id, require_manage=True
         )
-        job = await self.repo.get_job(tenant.org_id, job_id)
+        job = await self.repo.get_job(tenant.org_id, job_id, lock=True)
         if job is None or job.project_id != project_id:
             raise NotFoundError("JOB_NOT_FOUND", "AI decomposition job not found.")
         if job.status != "completed":
@@ -215,6 +232,14 @@ class AIService:
                 "JOB_NOT_COMPLETED", "Only completed AI jobs can be approved."
             )
 
+        if job.result_payload and job.result_payload.get("approved_at"):
+            raise ConflictError(
+                "ALREADY_APPROVED", "These drafts have already been approved."
+            )
+        job.result_payload = {
+            **(job.result_payload or {}),
+            "approved_at": datetime.now(UTC).isoformat(),
+        }
         temp_to_task: dict[str, Task] = {}
         created_tasks: list[Task] = []
         for idx, item in enumerate(payload.tasks):

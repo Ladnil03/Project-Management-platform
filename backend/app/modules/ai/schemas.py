@@ -35,6 +35,8 @@ class DecompositionOutput(BaseModel):
         adj: dict[str, list[str]] = defaultdict(list)
         in_degree: dict[str, int] = {tid: 0 for tid in ids}
         for task in self.tasks:
+            if len(task.dependencies) != len(set(task.dependencies)):
+                raise ValueError("Duplicate dependencies are not allowed.")
             for dep in task.dependencies:
                 if dep == task.temp_id:
                     raise ValueError(f"Task {task.temp_id} cannot depend on itself.")
@@ -61,7 +63,7 @@ class DecompositionOutput(BaseModel):
 
 class DecomposeRequest(BaseModel):
     requirement_text: str = Field(min_length=10, max_length=10000)
-    idempotency_key: str | None = Field(default=None, max_length=128)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class ApproveDraftsRequest(BaseModel):

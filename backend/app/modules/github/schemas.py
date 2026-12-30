@@ -5,9 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ConnectInstallationRequest(BaseModel):
-    installation_id: int = Field(gt=0)
+    installation_id: int = Field(gt=0, le=2**63 - 1)
     account_login: str = Field(min_length=1, max_length=120)
-    initial_repos: list[dict[str, object]] = Field(default_factory=list)
+    model_config = ConfigDict(extra="forbid")
 
 
 class InstallationResponse(BaseModel):

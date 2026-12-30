@@ -7,8 +7,9 @@ down_revision = None
 
 
 def upgrade() -> None:
-    op.execute("CREATE EXTENSION vector")
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
 
 def downgrade() -> None:
-    op.execute("DROP EXTENSION vector RESTRICT")
+    # pgvector can be provisioned independently and shared with other schemas.
+    pass

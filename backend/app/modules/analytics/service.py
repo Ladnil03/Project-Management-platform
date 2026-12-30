@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import TenantContext
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
@@ -61,18 +62,58 @@ class AnalyticsService:
         self.alloc_repo = AllocationRepository(session)
         self.sched_repo = SchedulingRepository(session)
 
+    async def _check_scenario(
+        self, tenant: TenantContext, project_id: UUID, payload: SimulateRequest
+    ) -> None:
+        project = await self.project_service._require_project_access(
+            tenant, project_id, require_manage=True
+        )
+        if payload.scenario_type == "estimate_override":
+            task = (
+                await self.task_repo.get_task(tenant.org_id, payload.task_id)
+                if payload.task_id
+                else None
+            )
+            if task is None or task.project_id != project.id or task.status == "done":
+                raise ValidationAppError(
+                    "INVALID_SCENARIO", "Select an active task in this project."
+                )
+        else:
+            mid = payload.membership_id
+            member = (
+                await self.project_service.org_repo.get_membership(tenant.org_id, mid)
+                if mid
+                else None
+            )
+            if member is None or not member.is_active:
+                raise ValidationAppError(
+                    "INVALID_SCENARIO", "Select an active organisation member."
+                )
+            if (
+                project.visibility == "private"
+                and member.role not in ("owner", "admin")
+                and not await self.project_repo.is_project_member(
+                    tenant.org_id, project_id, member.id
+                )
+            ):
+                raise ValidationAppError(
+                    "INVALID_SCENARIO", "Select a member of this project."
+                )
+
     async def simulate(
         self,
         tenant: TenantContext,
         project_id: UUID,
         payload: SimulateRequest,
     ) -> SimulationResponse:
-        await self.project_service._require_project_access(
-            tenant, project_id, require_manage=True
-        )
-        tasks, _ = await self.task_repo.list_tasks(
+        await self._check_scenario(tenant, project_id, payload)
+        tasks, total = await self.task_repo.list_tasks(
             tenant.org_id, project_id, status=None, priority=None, limit=500, offset=0
         )
+        if total > len(tasks):
+            raise ValidationAppError(
+                "PROJECT_TOO_LARGE", "Simulation supports up to 500 tasks per project."
+            )
         active_tasks = [t for t in tasks if t.status != "done"]
         assign_rows = await self.task_repo.list_assignments_for_tasks(
             tenant.org_id, [t.id for t in active_tasks]
@@ -117,8 +158,12 @@ class AnalyticsService:
             for t in active_tasks
         ]
         horizon_start = payload.horizon_start or date.today()
-        before_res = solve_project_schedule(
-            base_tasks, edges, calendars, horizon_start=horizon_start
+        before_res = await run_in_threadpool(
+            solve_project_schedule,
+            base_tasks,
+            edges,
+            calendars,
+            horizon_start=horizon_start,
         )
 
         # Clone & apply what-if scenario in memory only
@@ -191,7 +236,7 @@ class AnalyticsService:
                 sim_cals[payload.membership_id] = DeveloperCalendar(
                     membership_id=payload.membership_id,
                     weekly_hours={r.weekday: r.hours_per_day for r in avail_rows},
-                    leave_dates=set(),
+                    leave_dates=set(leaves_by_member.get(payload.membership_id, set())),
                 )
             sim_tasks.append(
                 SchedulableTask(
@@ -204,8 +249,12 @@ class AnalyticsService:
                 )
             )
 
-        after_res = solve_project_schedule(
-            sim_tasks, edges, sim_cals, horizon_start=horizon_start
+        after_res = await run_in_threadpool(
+            solve_project_schedule,
+            sim_tasks,
+            edges,
+            sim_cals,
+            horizon_start=horizon_start,
         )
 
         schedules = await self.sched_repo.list_schedules(tenant.org_id, project_id)
@@ -228,16 +277,16 @@ class AnalyticsService:
         self, tenant: TenantContext, simulation_id: UUID
     ) -> ScheduleResponse:
         res = await self.session.execute(
-            select(Simulation).where(
-                Simulation.org_id == tenant.org_id, Simulation.id == simulation_id
-            )
+            select(Simulation)
+            .where(Simulation.org_id == tenant.org_id, Simulation.id == simulation_id)
+            .with_for_update()
         )
         sim = res.scalar_one_or_none()
         if sim is None:
             raise NotFoundError("SIMULATION_NOT_FOUND", "Simulation not found.")
-        await self.project_service._require_project_access(
-            tenant, sim.project_id, require_manage=True
-        )
+        scenario = SimulateRequest.model_validate(sim.scenario_payload)
+        await self._check_scenario(tenant, sim.project_id, scenario)
+        horizon = scenario.horizon_start or date.today()
         if sim.status == "applied":
             raise ConflictError("ALREADY_APPLIED", "Simulation already applied.")
 
@@ -247,7 +296,11 @@ class AnalyticsService:
             task = await self.task_repo.get_task(
                 tenant.org_id, UUID(str(sp["task_id"]))
             )
-            if task is not None and sp.get("new_estimated_hours"):
+            if (
+                task is not None
+                and task.project_id == sim.project_id
+                and sp.get("new_estimated_hours")
+            ):
                 task.estimated_hours = float(str(sp["new_estimated_hours"]))
         elif stype == "new_urgent_task" and sp.get("new_task_title"):
             new_t = await self.task_repo.create_task(
@@ -258,7 +311,7 @@ class AnalyticsService:
                 status="todo",
                 priority="urgent",
                 estimated_hours=float(str(sp.get("new_task_hours", 4.0))),
-                due_date=None,
+                due_date=horizon + timedelta(days=2),
                 position=0,
                 created_by_id=tenant.user_id,
             )
@@ -280,10 +333,17 @@ class AnalyticsService:
                 status="approved",
             )
 
+        elif stype == "unavailable_member":
+            raise ValidationAppError(
+                "PREVIEW_ONLY",
+                "Member unavailability is a preview. Apply a dated leave instead.",
+            )
+
+        await self.session.flush()
         from app.modules.scheduling.schemas import GenerateScheduleRequest
 
         new_sched = await SchedulingService(self.session).generate(
-            tenant, sim.project_id, GenerateScheduleRequest()
+            tenant, sim.project_id, GenerateScheduleRequest(horizon_start=horizon)
         )
         sim.status = "applied"
         sim.applied_at = datetime.now(UTC)
@@ -292,12 +352,30 @@ class AnalyticsService:
     async def evaluate_risks(
         self, tenant: TenantContext, project_id: UUID
     ) -> list[RiskAlertResponse]:
-        await self.project_service._require_project_access(tenant, project_id)
+        await self.project_service._require_project_access(
+            tenant, project_id, require_manage=True
+        )
+        await self.project_repo.lock_project(tenant.org_id, project_id)
         today = date.today()
         tasks, _ = await self.task_repo.list_tasks(
             tenant.org_id, project_id, status=None, priority=None, limit=500, offset=0
         )
+        previous = await self.session.scalars(
+            select(RiskAlert).where(
+                RiskAlert.org_id == tenant.org_id, RiskAlert.project_id == project_id
+            )
+        )
+        known = {(a.task_id, a.message): a for a in previous}
         alerts: list[RiskAlert] = []
+
+        def record(alert: RiskAlert) -> None:
+            existing = known.get((alert.task_id, alert.message))
+            if existing is None:
+                self.session.add(alert)
+                alerts.append(alert)
+            else:
+                alerts.append(existing)
+
         for t in tasks:
             if t.status != "done" and t.due_date is not None and t.due_date < today:
                 alert = RiskAlert(
@@ -307,8 +385,7 @@ class AnalyticsService:
                     severity="critical" if t.priority in ("urgent", "high") else "high",
                     message=f"Task '{t.title}' is overdue (due {t.due_date}).",
                 )
-                self.session.add(alert)
-                alerts.append(alert)
+                record(alert)
 
         schedules = await self.sched_repo.list_schedules(tenant.org_id, project_id)
         if schedules:
@@ -327,8 +404,7 @@ class AnalyticsService:
                     severity="high" if entry.lateness_hours >= 8 else "medium",
                     message=f"Scheduled task projected {entry.lateness_hours}h past deadline.",
                 )
-                self.session.add(alert)
-                alerts.append(alert)
+                record(alert)
 
         await self.session.flush()
         return [RiskAlertResponse.model_validate(a) for a in alerts]
@@ -357,6 +433,9 @@ class AnalyticsService:
         alert = res.scalar_one_or_none()
         if alert is None:
             raise NotFoundError("RISK_NOT_FOUND", "Risk alert not found.")
+        await self.project_service._require_project_access(
+            tenant, alert.project_id, require_manage=True
+        )
         alert.status = "acknowledged"
         return RiskAlertResponse.model_validate(alert)
 

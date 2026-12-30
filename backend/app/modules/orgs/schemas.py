@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.auth.schemas import AccountEmail
+
 
 class CreateOrgRequest(BaseModel):
     name: str = Field(min_length=2, max_length=120)
@@ -33,7 +35,7 @@ class MemberResponse(BaseModel):
 
 
 class CreateInvitationRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
+    email: AccountEmail
     role: Literal["admin", "manager", "member"] = "member"
 
 
@@ -47,7 +49,7 @@ class InvitationResponse(BaseModel):
 
 
 class AcceptInvitationRequest(BaseModel):
-    token: str = Field(min_length=10)
+    token: str = Field(min_length=10, max_length=128)
 
 
 class UpdateMemberRequest(BaseModel):

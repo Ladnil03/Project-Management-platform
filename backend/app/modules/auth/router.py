@@ -23,7 +23,7 @@ def _set_auth_cookies(
         key="refresh_token",
         value=raw_refresh,
         httponly=True,
-        secure=settings.cookie_secure,
+        secure=settings.cookie_secure or request.url.scheme == "https",
         samesite="lax",
         path="/api/v1/auth",
         max_age=max_age,
@@ -32,14 +32,14 @@ def _set_auth_cookies(
         key="csrf_token",
         value=csrf_token,
         httponly=False,
-        secure=settings.cookie_secure,
+        secure=settings.cookie_secure or request.url.scheme == "https",
         samesite="lax",
         path="/",
         max_age=max_age,
     )
 
 
-def _clear_auth_cookies(response: Response) -> None:
+def clear_auth_cookies(response: Response) -> None:
     response.delete_cookie("refresh_token", path="/api/v1/auth")
     response.delete_cookie("csrf_token", path="/")
 
@@ -82,11 +82,7 @@ async def refresh(
     await enforce_auth_rate_limit(request, "refresh")
     service = AuthService(session, request.app.state.settings)
     raw_refresh = request.cookies.get("refresh_token")
-    try:
-        auth_resp, new_refresh, new_csrf = await service.refresh(raw_refresh)
-    except Exception:
-        _clear_auth_cookies(response)
-        raise
+    auth_resp, new_refresh, new_csrf = await service.refresh(raw_refresh)
     _set_auth_cookies(response, request, new_refresh, new_csrf)
     return auth_resp
 
@@ -100,7 +96,7 @@ async def logout(
     verify_csrf(request)
     service = AuthService(session, request.app.state.settings)
     await service.logout(request.cookies.get("refresh_token"))
-    _clear_auth_cookies(response)
+    clear_auth_cookies(response)
     return {"status": "logged_out"}
 
 

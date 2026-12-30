@@ -27,7 +27,7 @@ def test_jwt_roundtrip_and_invalid() -> None:
     assert decode_access_token(token, secret) == uid
 
     with pytest.raises(UnauthorizedError):
-        decode_access_token(token, "wrong-secret")
+        decode_access_token(token, "wrong-secret-long-enough-for-testing-only")
 
     with pytest.raises(UnauthorizedError):
         decode_access_token("not.a.jwt", secret)

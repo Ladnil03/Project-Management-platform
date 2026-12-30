@@ -236,6 +236,52 @@ class AllocationRepository:
             totals[mid] = totals.get(mid, 0.0) + float(hours)
         return totals
 
+    async def candidate_data(
+        self, org_id: UUID, membership_ids: list[UUID], completed_ids: set[UUID]
+    ) -> tuple[
+        dict[UUID, list[Skill]], dict[UUID, dict[int, float]], dict[UUID, set[str]]
+    ]:
+        skills: dict[UUID, list[Skill]] = {}
+        hours: dict[UUID, dict[int, float]] = {}
+        history: dict[UUID, set[str]] = {}
+        if not membership_ids:
+            return skills, hours, history
+        skill_rows = await self.session.execute(
+            select(UserSkill.membership_id, Skill)
+            .join(Skill, Skill.id == UserSkill.skill_id)
+            .where(
+                UserSkill.org_id == org_id,
+                Skill.org_id == org_id,
+                UserSkill.membership_id.in_(membership_ids),
+            )
+        )
+        for mid, skill in skill_rows.tuples():
+            skills.setdefault(mid, []).append(skill)
+        availability = await self.session.scalars(
+            select(Availability).where(
+                Availability.org_id == org_id,
+                Availability.membership_id.in_(membership_ids),
+            )
+        )
+        for row in availability:
+            hours.setdefault(row.membership_id, {})[row.weekday] = row.hours_per_day
+
+        # Keep each query below the driver's bind parameter limit.
+        ids = list(completed_ids)
+        for start in range(0, len(ids), 10000):
+            completed = await self.session.execute(
+                select(TaskSkill.task_id, Skill.name)
+                .join(Skill, Skill.id == TaskSkill.skill_id)
+                .where(
+                    TaskSkill.org_id == org_id,
+                    Skill.org_id == org_id,
+                    TaskSkill.task_id.in_(ids[start : start + 10000]),
+                )
+            )
+            for task_id, name in completed.tuples():
+                history.setdefault(task_id, set()).add(name)
+        return skills, hours, history
+
     async def list_completed_history(
         self, org_id: UUID, membership_ids: list[UUID]
     ) -> dict[UUID, list[tuple[UUID, float, float]]]:

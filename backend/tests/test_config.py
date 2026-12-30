@@ -24,6 +24,8 @@ def test_missing_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_runtime_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL_ENV", raising=False)
+    monkeypatch.setenv("DB_USER", "pm_runtime")
     monkeypatch.setenv("DB_PASSWORD", "example@/:")
     monkeypatch.setenv("REDIS_URL", "redis://localhost")
     monkeypatch.setenv("JWT_SECRET", "super-secret-jwt-value-for-testing")
@@ -45,4 +47,4 @@ def test_neon_database_url_normalization(monkeypatch: pytest.MonkeyPatch) -> Non
     settings = Settings()
     assert str(settings.database_url).startswith("postgresql+asyncpg://")
     assert "sslmode" not in str(settings.database_url)
-    assert settings.db_connect_args == {"ssl": "require"}
+    assert settings.db_connect_args == {"ssl": True}
