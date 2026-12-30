@@ -1,10 +1,22 @@
+import ssl
+
 from celery import Celery
 
 from app.config import Settings
 
-worker = Celery("pm", broker=Settings().redis_url.get_secret_value())
+_redis_url = Settings().redis_url.get_secret_value()
+_ssl_opts = (
+    {"ssl_cert_reqs": ssl.CERT_REQUIRED} if _redis_url.startswith("rediss://") else None
+)
+
+worker = Celery(
+    "pm",
+    broker=_redis_url,
+    include=["app.modules.ai.tasks"],
+)
 worker.conf.update(
     accept_content=["json"],
     task_serializer="json",
     broker_connection_retry_on_startup=True,
+    broker_use_ssl=_ssl_opts,
 )

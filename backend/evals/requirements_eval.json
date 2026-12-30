@@ -1,0 +1,142 @@
+[
+  {
+    "id": "EVAL-01",
+    "category": "simple",
+    "requirement": "Add a CSV export endpoint for project tasks filtered by status and priority.",
+    "expected_keywords": ["csv", "export", "filter", "test"],
+    "expected_total_hours": 10.0
+  },
+  {
+    "id": "EVAL-02",
+    "category": "simple",
+    "requirement": "Implement forgot-password and reset-password flow with 15-minute expiring hashed tokens.",
+    "expected_keywords": ["token", "reset", "email", "test"],
+    "expected_total_hours": 14.0
+  },
+  {
+    "id": "EVAL-03",
+    "category": "simple",
+    "requirement": "Add a dark mode toggle persisted in localStorage with accessible contrast.",
+    "expected_keywords": ["theme", "toggle", "storage", "contrast"],
+    "expected_total_hours": 8.0
+  },
+  {
+    "id": "EVAL-04",
+    "category": "simple",
+    "requirement": "Add HMAC-SHA256 webhook signature verification middleware for incoming GitHub events.",
+    "expected_keywords": ["hmac", "signature", "webhook", "test"],
+    "expected_total_hours": 8.0
+  },
+  {
+    "id": "EVAL-05",
+    "category": "simple",
+    "requirement": "Create a paginated audit log viewer for organisation admins with date range filtering.",
+    "expected_keywords": ["audit", "pagination", "filter", "ui"],
+    "expected_total_hours": 12.0
+  },
+  {
+    "id": "EVAL-06",
+    "category": "complex",
+    "requirement": "Build multi-tenant Stripe subscription billing with checkout, webhook sync, plan limits, and invoice history.",
+    "expected_keywords": ["stripe", "webhook", "subscription", "limit", "invoice"],
+    "expected_total_hours": 40.0
+  },
+  {
+    "id": "EVAL-07",
+    "category": "complex",
+    "requirement": "Implement real-time task status updates across Kanban boards using WebSockets with Redis pub/sub and tenant isolation.",
+    "expected_keywords": ["websocket", "redis", "tenant", "kanban", "test"],
+    "expected_total_hours": 32.0
+  },
+  {
+    "id": "EVAL-08",
+    "category": "complex",
+    "requirement": "Add OAuth2 + PKCE social login (Google and GitHub) linked to existing user accounts with CSRF protection.",
+    "expected_keywords": ["oauth", "pkce", "csrf", "account", "test"],
+    "expected_total_hours": 28.0
+  },
+  {
+    "id": "EVAL-09",
+    "category": "complex",
+    "requirement": "Build automated nightly PostgreSQL backups to S3 with encryption and a weekly restore verification job.",
+    "expected_keywords": ["backup", "s3", "encrypt", "restore", "verify"],
+    "expected_total_hours": 24.0
+  },
+  {
+    "id": "EVAL-10",
+    "category": "complex",
+    "requirement": "Implement comment threads on tasks with @mentions, email notifications, and markdown sanitization.",
+    "expected_keywords": ["comment", "mention", "notification", "sanitize", "test"],
+    "expected_total_hours": 26.0
+  },
+  {
+    "id": "EVAL-11",
+    "category": "ambiguous",
+    "requirement": "Make the dashboard much faster for large teams.",
+    "expected_keywords": ["profile", "index", "cache", "benchmark"],
+    "expected_total_hours": 16.0
+  },
+  {
+    "id": "EVAL-12",
+    "category": "ambiguous",
+    "requirement": "Add AI search across everything in the app.",
+    "expected_keywords": ["embedding", "search", "index", "ui"],
+    "expected_total_hours": 24.0
+  },
+  {
+    "id": "EVAL-13",
+    "category": "ambiguous",
+    "requirement": "Improve user onboarding so new teams stick around longer.",
+    "expected_keywords": ["onboarding", "checklist", "analytics", "ui"],
+    "expected_total_hours": 18.0
+  },
+  {
+    "id": "EVAL-14",
+    "category": "ambiguous",
+    "requirement": "Support mobile users properly.",
+    "expected_keywords": ["responsive", "layout", "touch", "test"],
+    "expected_total_hours": 20.0
+  },
+  {
+    "id": "EVAL-15",
+    "category": "ambiguous",
+    "requirement": "Add executive reporting for managers.",
+    "expected_keywords": ["report", "metrics", "export", "ui"],
+    "expected_total_hours": 22.0
+  },
+  {
+    "id": "EVAL-16",
+    "category": "incomplete",
+    "requirement": "Integrate with our ERP.",
+    "expected_keywords": ["erp", "api", "sync", "auth"],
+    "expected_total_hours": 30.0
+  },
+  {
+    "id": "EVAL-17",
+    "category": "incomplete",
+    "requirement": "Add enterprise SSO.",
+    "expected_keywords": ["saml", "oidc", "sso", "test"],
+    "expected_total_hours": 28.0
+  },
+  {
+    "id": "EVAL-18",
+    "category": "incomplete",
+    "requirement": "Migrate legacy Jira data.",
+    "expected_keywords": ["import", "mapping", "validation", "migration"],
+    "expected_total_hours": 24.0
+  },
+  {
+    "id": "EVAL-19",
+    "category": "incomplete",
+    "requirement": "Make the app SOC2 compliant.",
+    "expected_keywords": ["audit", "access", "logging", "retention"],
+    "expected_total_hours": 32.0
+  },
+  {
+    "id": "EVAL-20",
+    "category": "incomplete",
+    "requirement": "Build a public API for partners.",
+    "expected_keywords": ["api", "key", "rate", "docs"],
+    "expected_total_hours": 26.0
+  }
+]

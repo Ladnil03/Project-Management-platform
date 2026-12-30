@@ -24,3 +24,10 @@ async def test_health(monkeypatch: pytest.MonkeyPatch) -> None:
         assert failed.status_code == 503
         assert failed.json()["error"]["request_id"] == failed.headers["X-Request-ID"]
         assert "private" not in failed.text
+
+        probe.side_effect = KeyError("secret-key")
+        crashed = await client.get("/api/v1/health/ready")
+        assert crashed.status_code == 500
+        assert crashed.json()["error"]["code"] == "INTERNAL_ERROR"
+        assert crashed.json()["error"]["request_id"] == crashed.headers["X-Request-ID"]
+        assert "secret-key" not in crashed.text

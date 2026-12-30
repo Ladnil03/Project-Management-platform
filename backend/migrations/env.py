@@ -4,7 +4,7 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.config import Settings
+from app.config import DbSettings
 
 
 def migrate(connection: Connection) -> None:
@@ -14,7 +14,11 @@ def migrate(connection: Connection) -> None:
 
 
 async def run() -> None:
-    engine = create_async_engine(Settings().database_url)
+    db_settings = DbSettings()
+    url = str(db_settings.database_url).replace("-pooler.", ".")
+    engine = create_async_engine(
+        url, connect_args=db_settings.db_connect_args
+    )
     try:
         async with engine.connect() as conn:
             await conn.run_sync(migrate)
