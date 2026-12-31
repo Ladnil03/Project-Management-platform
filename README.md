@@ -1,19 +1,72 @@
-# Project Management Platform
+# AI-Assisted Project Management Platform
 
-Create organizations and projects, manage tasks and dependencies, review AI-generated task drafts, recommend assignees, and generate schedules. The app also supports signed GitHub webhooks and project risk alerts.
+Software teams and agencies can turn a feature request into a **delivery plan that fits the team’s availability**. AI drafts the tasks, the platform explains who could take each one, and a scheduler works around dependencies and time off. Managers review and approve the plan.
 
-The React client talks to FastAPI. Neon PostgreSQL stores application data and pgvector embeddings. Upstash Redis handles rate limiting and Celery delivery. The worker uses Groq's `openai/gpt-oss-120b` model for decomposition. A manager reviews drafts before they become tasks.
+[System design](#system-design) · [Run locally](#run-locally) · [Testing](docs/TESTING.md) · [Deployment](docs/SETUP.md#production)
+
+## The problem we solve
+
+A request like *“Let customers download a PDF invoice from their order history”* sounds like one task. It hides several decisions. Who can access an invoice? Can the download button ship before the API is ready? Can the developer who knows the billing code finish the work before going on leave?
+
+When requirements live in a document, assignments on a board, and availability in a calendar, a team can promise a deadline before anyone notices the conflict. This platform puts the tasks, dependencies, and available hours in one place so the team can spot the conflict and adjust the plan early.
+
+## From request to release plan
+
+Here’s how a team could plan the invoice feature.
+
+| Planning step | What the team sees and decides |
+| --- | --- |
+| **1. Break down the request** | Groq proposes tasks for access checks, PDF generation, the download endpoint, the button, and tests. The manager reviews estimates, edits the drafts, and confirms dependencies before creating tasks. |
+| **2. Choose an assignee** | The manager adds the required skills to the endpoint task. The platform compares eligible teammates and flags when someone has only two free hours for a six-hour task. The manager can accept a suggestion or choose someone else. |
+| **3. Build the schedule** | The scheduler places the endpoint before the dependent download button, respects working hours and approved leave, and highlights work projected to finish late. The team can preview the effect of an urgent task before changing the plan. |
+| **4. Track delivery** | The team updates tasks on the Kanban board, reviews linked GitHub issues and pull requests, and checks risk alerts for overdue tasks and projected delays. |
+
+Teams can also create tasks manually, including when the AI provider is unavailable.
+
+## System design
+
+[![System design showing React and GitHub connected to FastAPI, Neon PostgreSQL for shared data, and Upstash Redis delivering jobs to a Celery worker that calls Groq.](docs/system-design.svg)](docs/system-design.svg)
+
+[Open the full-size diagram](docs/system-design.svg) · [Architecture and permissions](docs/ARCHITECTURE.md) · [Database relationships](docs/DATABASE.md)
+
+The backend is a **modular monolith**. The FastAPI server and Celery worker run as separate processes and share the same Python modules.
+
+- **Interactive requests.** The React and TypeScript client calls `/api/v1` through a same-origin proxy. FastAPI checks organization membership and project permissions. Neon PostgreSQL enforces row-level security on tenant data.
+- **AI drafts.** FastAPI saves the requirement in Neon and queues the organization and job IDs through Upstash Redis. Celery calls Groq’s `openai/gpt-oss-120b`, validates the returned JSON and dependency graph, and saves the draft. The browser polls for the result. Approval creates the project tasks.
+- **Planning.** The API scores assignees and runs Google OR-Tools CP-SAT to schedule assigned tasks. The solver respects dependencies, working hours, leave, and pinned starts. It penalizes late finishes more heavily for higher-priority tasks.
+- **GitHub integration.** A GitHub App connects repositories to projects. The API verifies webhook signatures and ignores duplicate deliveries when processing issue and pull request updates.
+
+### How assignment recommendations work
+
+For each task, the [allocation engine](backend/app/modules/allocation/scorer.py) returns up to three candidates with a score breakdown, missing skills, and capacity warnings. Organizations can change the default weights.
+
+| Factor | Default weight | What it measures |
+| --- | ---: | --- |
+| Skill match | 40% | Coverage of the skills required for this task |
+| Availability | 30% | How much of the estimated effort fits in the person’s free hours |
+| Estimate accuracy | 20% | How closely estimates matched actual hours on similar completed tasks |
+| Priority fit | 10% | How soon someone can start urgent work, or how much capacity they have for routine work |
+
+Skill matching uses normalized names by default. Teams can enable semantic matching with a local 384-dimensional sentence transformer and pgvector. The score applies to a specific task and time window.
 
 ## Run locally
 
-Follow the [native setup guide](docs/SETUP.md) for credentials and migrations. Use Python 3.12, uv, and Node.js 24. Start these processes in separate terminals.
+Use Python 3.12, uv, and Node.js 24. The native setup uses Neon, Upstash Redis, and Groq without Docker.
 
-| Directory | Command |
-|---|---|
-| `backend` | `uv run --locked --env-file ../.env uvicorn app.main:app --reload` |
-| `backend` | `uv run --locked --env-file ../.env celery -A app.worker:worker worker --pool=solo --loglevel=INFO` |
-| `frontend` | `npm run dev` |
+1. Run `uv sync --locked` in `backend/` and `npm ci` in `frontend/`.
+2. If the project root has no `.env` file, copy [`.env.example`](.env.example) to `.env`. Follow the [setup guide](docs/SETUP.md) to configure credentials and [run migrations](docs/SETUP.md#neon-migrations) with a separate database owner.
+3. Start the API, worker, and web client in separate terminals.
 
-Open [the application](http://localhost:5173) and [API docs](http://127.0.0.1:8000/docs). On Windows use `npm.cmd` if PowerShell blocks npm scripts.
+| Process | Directory | Command |
+| --- | --- | --- |
+| API | `backend/` | `uv run --locked --env-file ../.env uvicorn app.main:app --reload` |
+| AI worker | `backend/` | `uv run --locked --env-file ../.env celery -A app.worker:worker worker --pool=solo --loglevel=INFO` |
+| Web client | `frontend/` | `npm run dev` |
 
-[Testing](docs/TESTING.md) · [Deployment and recovery](docs/SETUP.md#production) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Database](docs/DATABASE.md) · [Limitations](docs/KNOWN_ISSUES.md)
+Open [the app](http://localhost:5173), [interactive API docs](http://127.0.0.1:8000/docs), or the [readiness check](http://127.0.0.1:8000/api/v1/health/ready). On Windows, use `npm.cmd` if PowerShell blocks npm scripts.
+
+## Further reading
+
+- [Run tests and AI evaluations](docs/TESTING.md)
+- [Deploy the app and verify backups](docs/SETUP.md#production)
+- [Review operational limits before rollout](docs/KNOWN_ISSUES.md)

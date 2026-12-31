@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="798" viewBox="0 0 1080 798" role="img" aria-labelledby="title description">
+  <title id="title">Project Management Platform system design</title>
+  <desc id="description">The React client and GitHub App connect to FastAPI. FastAPI handles access, allocation and scheduling. It persists data in Neon PostgreSQL and uses Upstash Redis for rate limits and job delivery. A Celery worker loads requirements from Neon, calls Groq, validates the response and saves a draft to Neon. The client polls FastAPI for the draft and submits approval.</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #152d46 }
+      .title { font-size: 26px; font-weight: 700 }
+      .body { font-size: 20px; fill: #455d73 }
+      .label { font-size: 19px; font-weight: 600; fill: #405970 }
+      .job-label { font-size: 19px; font-weight: 600; fill: #6240ad }
+      .card { fill: #fff; stroke: #c6d5e2; stroke-width: 1.6 }
+      .feature { font-size: 22px; font-weight: 600; fill: #fff }
+      .detail { font-size: 19px; fill: #c2d8eb }
+      .icon { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
+      .line { fill: none; stroke: #536f87; stroke-width: 2.8; marker-end: url(#arrow) }
+      .job { fill: none; stroke: #7954c4; stroke-width: 2.8; marker-end: url(#purple) }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10">
+      <path d="M0 0 10 5 0 10Z" fill="#536f87"/>
+    </marker>
+    <marker id="purple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10">
+      <path d="M0 0 10 5 0 10Z" fill="#7954c4"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="798" rx="24" fill="#f3f7fb"/>
+
+  <!-- Browser and external integration -->
+  <g transform="translate(38 34)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#e2f1ff"/>
+    <g class="icon" stroke="#1864a3" transform="translate(52 53)">
+      <rect x="-18" y="-14" width="36" height="28" rx="4"/>
+      <path d="M-18-5H18M-11-10h1m5 0h1M-10 2h7m5 0h8M-10 8h7"/>
+    </g>
+    <text class="title" x="102" y="46">React web app</text>
+    <text class="body" x="102" y="76">Task board, reviews and plans</text>
+  </g>
+  <g transform="translate(612 34)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#e8eef6"/>
+    <g class="icon" stroke="#334c68" transform="translate(52 53)">
+      <circle cx="-10" cy="-13" r="4"/><circle cx="-10" cy="13" r="4"/><circle cx="12" cy="-9" r="4"/>
+      <path d="M-10-9V9M12-5v2c0 9-22 1-22 12"/>
+    </g>
+    <text class="title" x="102" y="46">GitHub App</text>
+    <text class="body" x="102" y="76">Issues and pull requests</text>
+  </g>
+  <path class="line" marker-start="url(#arrow)" d="M90 146V204"/>
+  <text class="label" x="110" y="181">/api/v1 via same-origin proxy</text>
+  <path class="line" marker-start="url(#arrow)" d="M664 146V204"/>
+  <text class="label" x="684" y="181">API calls and signed webhooks</text>
+
+  <!-- In-process application modules -->
+  <g transform="translate(38 210)">
+    <rect width="1004" height="158" rx="17" fill="#122e4a"/>
+    <path fill="#58dac4" d="M37 17 23 39h11l-3 14 18-24H37l5-12Z"/>
+    <text x="61" y="44" style="font-size:27px;font-weight:700;fill:white">FastAPI</text>
+    <text x="973" y="42" text-anchor="end" class="detail">Python · Modular monolith</text>
+    <path d="M28 63H976M345 81v54M665 81v54" stroke="#395470" stroke-width="1.5"/>
+    <text class="feature" x="30" y="100">Project access</text>
+    <text class="detail" x="30" y="129">Roles and tenant checks</text>
+    <text class="feature" x="374" y="100">Task allocation</text>
+    <text class="detail" x="374" y="129">Weighted recommendations</text>
+    <text class="feature" x="694" y="100">Scheduling</text>
+    <text class="detail" x="694" y="129">OR-Tools CP-SAT solver</text>
+  </g>
+  <path class="line" marker-start="url(#arrow)" d="M90 374V432"/>
+  <text class="label" x="110" y="410">Read and write project data</text>
+  <path class="job" d="M664 368V432"/>
+  <text class="job-label" x="684" y="410">Queue AI jobs</text>
+
+  <!-- Managed data services -->
+  <g transform="translate(38 438)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#d9f6ee"/>
+    <g class="icon" stroke="#007862" transform="translate(52 53)">
+      <ellipse cy="-11" rx="16" ry="6"/>
+      <path d="M-16-11v22a16 6 0 0 0 32 0v-22M-16 0a16 6 0 0 0 32 0"/>
+    </g>
+    <text class="title" x="102" y="46">Neon PostgreSQL</text>
+    <text class="body" x="102" y="76">Row-level security · pgvector</text>
+  </g>
+  <g transform="translate(612 438)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#d9f6ee"/>
+    <g class="icon" stroke="#007862" transform="translate(52 53)">
+      <path d="M0-17 18-8 0 1-18-8Z M-18 0 0 9 18 0M-18 8 0 17 18 8"/>
+    </g>
+    <text class="title" x="102" y="46">Upstash Redis</text>
+    <text class="body" x="102" y="76">Auth rate limits · Celery broker</text>
+  </g>
+
+  <!-- Background task decomposition -->
+  <path class="job" marker-start="url(#purple)" d="M90 550V652"/>
+  <text class="job-label" x="110" y="593">Load requirement</text>
+  <text class="job-label" x="110" y="621">Save draft</text>
+  <path class="job" d="M827 544V589Q827 601 815 601H400Q388 601 388 613V652"/>
+  <text class="job-label" text-anchor="middle" x="608" y="586">Deliver job and organization IDs</text>
+  <g transform="translate(38 658)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#efe8ff"/>
+    <g class="icon" stroke="#6841b8" transform="translate(52 53)">
+      <rect x="-15" y="-16" width="30" height="32" rx="4"/>
+      <path d="m-9-7 2.5 3L-2-10M3-7h6M-9 2H9M-9 9H4"/>
+    </g>
+    <text class="title" x="102" y="46">Celery worker</text>
+    <text class="body" x="102" y="76">Draft and dependency checks</text>
+  </g>
+  <path class="job" d="M468 701H606"/>
+  <path class="job" d="M612 721H474"/>
+  <text class="job-label" text-anchor="middle" x="540" y="688">Prompt</text>
+  <text class="job-label" text-anchor="middle" x="540" y="749">JSON</text>
+  <g transform="translate(612 658)">
+    <rect class="card" width="430" height="106" rx="16"/>
+    <rect x="22" y="23" width="60" height="60" rx="15" fill="#efe8ff"/>
+    <g class="icon" stroke="#6841b8" transform="translate(52 53)">
+      <path d="M-4-16Q-2-3 11 0Q-2 3-4 16Q-6 3-19 0Q-6-3-4-16Z M12-18v10m-5-5h10M13 8v8m-4-4h8"/>
+    </g>
+    <text class="title" x="102" y="46">Groq API</text>
+    <text class="body" x="102" y="76">openai/gpt-oss-120b</text>
+  </g>
+</svg>
