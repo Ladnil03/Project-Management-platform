@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { runPlanningJob } from "../../lib/jobs";
 import { ApiError, apiFetch } from "../../lib/api";
 import { useAuth } from "../auth/AuthContext";
 
@@ -63,7 +64,8 @@ export function ScheduleTimelinePage() {
 
   const generateMutation = useMutation({
     mutationFn: () =>
-      apiFetch<Schedule>(
+      runPlanningJob<Schedule>(
+        activeOrg!.id,
         `/api/v1/orgs/${activeOrg!.id}/projects/${projectId!}/schedules/generate`,
         {
           method: "POST",
@@ -102,7 +104,7 @@ export function ScheduleTimelinePage() {
 
   const simulateMutation = useMutation({
     mutationFn: () =>
-      apiFetch<{
+      runPlanningJob<{
         id: string;
         scenario_type: string;
         before_summary: {
@@ -114,6 +116,7 @@ export function ScheduleTimelinePage() {
           solver_status?: string;
         };
       }>(
+        activeOrg!.id,
         `/api/v1/orgs/${activeOrg!.id}/projects/${projectId!}/schedules/simulate`,
         {
           method: "POST",
@@ -135,10 +138,19 @@ export function ScheduleTimelinePage() {
 
   const applySimMutation = useMutation({
     mutationFn: (simId: string) =>
-      apiFetch(`/api/v1/orgs/${activeOrg!.id}/simulations/${simId}/apply`, {
-        method: "POST",
-      }),
+      runPlanningJob<Schedule>(
+        activeOrg!.id,
+        `/api/v1/orgs/${activeOrg!.id}/simulations/${simId}/apply`,
+        {
+          method: "POST",
+        },
+      ),
+    onError: (err) =>
+      setError(
+        err instanceof ApiError ? err.message : "Could not apply simulation.",
+      ),
     onSuccess: () => {
+      setError(null);
       setSimResult(null);
       void qc.invalidateQueries({
         queryKey: ["schedules", activeOrg?.id, projectId],

@@ -71,7 +71,7 @@ export function AiDecomposeModal({
       apiFetch<JobStatusResponse>(`/api/v1/orgs/${orgId}/ai/jobs/${jobId!}`),
     refetchInterval: (q) => {
       const status = q.state.data?.status;
-      return status === "queued" || status === "running" ? 1500 : false;
+      return status === "queued" || status === "running" ? 5000 : false;
     },
   });
 

@@ -4,14 +4,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 
 from app.core.deps import TenantContext, TenantDep, require_roles
+from app.modules.ai.schemas import JobStatusResponse
 from app.modules.analytics.schemas import (
     OrgAnalyticsResponse,
     RiskAlertResponse,
     SimulateRequest,
-    SimulationResponse,
 )
 from app.modules.analytics.service import AnalyticsService
-from app.modules.scheduling.schemas import ScheduleResponse
+from app.modules.jobs import enqueue, enqueue_apply
 
 router = APIRouter(prefix="/api/v1/orgs/{org_id}", tags=["analytics"])
 
@@ -22,28 +22,28 @@ ManagerPlusDep = Annotated[
 
 @router.post(
     "/projects/{project_id}/schedules/simulate",
-    response_model=SimulationResponse,
-    status_code=201,
+    response_model=JobStatusResponse,
+    status_code=202,
 )
 async def simulate_schedule(
     project_id: UUID,
     payload: SimulateRequest,
     tenant: ManagerPlusDep,
-) -> SimulationResponse:
-    return await AnalyticsService(tenant.session).simulate(tenant, project_id, payload)
+) -> JobStatusResponse:
+    await AnalyticsService(tenant.session)._check_scenario(tenant, project_id, payload)
+    return await enqueue(tenant, project_id, "simulate", payload)
 
 
 @router.post(
     "/simulations/{simulation_id}/apply",
-    response_model=ScheduleResponse,
+    response_model=JobStatusResponse,
+    status_code=202,
 )
 async def apply_simulation(
     simulation_id: UUID,
     tenant: ManagerPlusDep,
-) -> ScheduleResponse:
-    return await AnalyticsService(tenant.session).apply_simulation(
-        tenant, simulation_id
-    )
+) -> JobStatusResponse:
+    return await enqueue_apply(tenant, simulation_id)
 
 
 @router.post(

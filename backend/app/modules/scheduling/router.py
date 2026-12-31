@@ -4,6 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 
 from app.core.deps import TenantContext, TenantDep, require_roles
+from app.modules.ai.schemas import JobStatusResponse
+from app.modules.jobs import enqueue
 from app.modules.scheduling.schemas import (
     GenerateScheduleRequest,
     ScheduleResponse,
@@ -19,15 +21,15 @@ ManagerPlusDep = Annotated[
 
 @router.post(
     "/projects/{project_id}/schedules/generate",
-    response_model=ScheduleResponse,
-    status_code=201,
+    response_model=JobStatusResponse,
+    status_code=202,
 )
 async def generate_schedule(
     project_id: UUID,
     payload: GenerateScheduleRequest,
     tenant: ManagerPlusDep,
-) -> ScheduleResponse:
-    return await SchedulingService(tenant.session).generate(tenant, project_id, payload)
+) -> JobStatusResponse:
+    return await enqueue(tenant, project_id, "generate", payload)
 
 
 @router.get(

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
 from app.main import app, lifespan
+from tests.job_helpers import deliver
 
 
 @pytest.mark.asyncio
@@ -108,9 +109,10 @@ async def test_phase4_simulation_risks_analytics_and_rls() -> None:
                 "new_estimated_hours": 12.0,
             },
         )
-        assert sim.status_code == 201
-        sim_id = sim.json()["id"]
-        assert sim.json()["status"] == "draft"
+        assert sim.status_code == 202
+        result = await deliver(app, org_a["id"], sim.json()["id"], "scheduling")
+        sim_id = result["id"]
+        assert result["status"] == "draft"
 
         schedules_before = (
             await client.get(
@@ -125,7 +127,8 @@ async def test_phase4_simulation_risks_analytics_and_rls() -> None:
             f"/api/v1/orgs/{org_a['id']}/simulations/{sim_id}/apply",
             headers={"Authorization": f"Bearer {token_a}"},
         )
-        assert applied.status_code == 200
+        assert applied.status_code == 202
+        await deliver(app, org_a["id"], applied.json()["id"], "scheduling")
 
         # 2. Risk evaluation & acknowledgement
         risks = await client.post(

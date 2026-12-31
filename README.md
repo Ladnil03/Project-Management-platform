@@ -29,12 +29,12 @@ Teams can also create tasks manually, including when the AI provider is unavaila
 
 [Open the full-size diagram](docs/system-design.svg) · [Architecture and permissions](docs/ARCHITECTURE.md) · [Database relationships](docs/DATABASE.md)
 
-The backend is a **modular monolith**. The FastAPI server and Celery worker run as separate processes and share the same Python modules.
+The backend is a **modular monolith**. FastAPI, an outbox relay, and independently scalable Celery workers share the Python codebase.
 
 - **Interactive requests.** The React and TypeScript client calls `/api/v1` through a same-origin proxy. FastAPI checks organization membership and project permissions. Neon PostgreSQL enforces row-level security on tenant data.
-- **AI drafts.** FastAPI saves the requirement in Neon and queues the organization and job IDs through Upstash Redis. Celery calls Groq’s `openai/gpt-oss-120b`, validates the returned JSON and dependency graph, and saves the draft. The browser polls for the result. Approval creates the project tasks.
-- **Planning.** The API scores assignees and runs Google OR-Tools CP-SAT to schedule assigned tasks. The solver respects dependencies, working hours, leave, and pinned starts. It penalizes late finishes more heavily for higher-priority tasks.
-- **GitHub integration.** A GitHub App connects repositories to projects. The API verifies webhook signatures and ignores duplicate deliveries when processing issue and pull request updates.
+- **AI drafts.** FastAPI saves the requirement and an outbox record in one Neon transaction. The relay forwards committed job IDs and organization IDs to Upstash Redis. Celery calls Groq’s `openai/gpt-oss-120b`, validates the returned JSON and dependency graph, and saves the draft. The browser listens for server-sent events and periodically checks pending jobs in case it misses an update. Approval creates the project tasks.
+- **Planning.** The API scores assignees. A scheduling worker runs Google OR-Tools CP-SAT for schedule generation and simulations. The solver respects dependencies, working hours, leave, and pinned starts. It penalizes late finishes more heavily for higher-priority tasks.
+- **GitHub integration.** A GitHub App connects repositories to projects. The API verifies signatures and deduplicates deliveries. An integration worker updates issue and pull request records.
 
 ### How assignment recommendations work
 
@@ -55,12 +55,13 @@ Use Python 3.12, uv, and Node.js 24. The native setup uses Neon, Upstash Redis, 
 
 1. Run `uv sync --locked` in `backend/` and `npm ci` in `frontend/`.
 2. If the project root has no `.env` file, copy [`.env.example`](.env.example) to `.env`. Follow the [setup guide](docs/SETUP.md) to configure credentials and [run migrations](docs/SETUP.md#neon-migrations) with a separate database owner.
-3. Start the API, worker, and web client in separate terminals.
+3. Start the API, relay, worker, and web client in separate terminals.
 
 | Process | Directory | Command |
 | --- | --- | --- |
 | API | `backend/` | `uv run --locked --env-file ../.env uvicorn app.main:app --reload` |
-| AI worker | `backend/` | `uv run --locked --env-file ../.env celery -A app.worker:worker worker --pool=solo --loglevel=INFO` |
+| Outbox relay | `backend/` | `uv run --locked --env-file ../.env python -m app.relay` |
+| Local worker | `backend/` | `uv run --locked --env-file ../.env celery -A app.worker:worker worker -Q ai,scheduling,integrations --pool=solo --loglevel=INFO` |
 | Web client | `frontend/` | `npm run dev` |
 
 Open [the app](http://localhost:5173), [interactive API docs](http://127.0.0.1:8000/docs), or the [readiness check](http://127.0.0.1:8000/api/v1/health/ready). On Windows, use `npm.cmd` if PowerShell blocks npm scripts.

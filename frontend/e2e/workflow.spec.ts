@@ -22,9 +22,24 @@ test("new user can register, create org, create project, and manage tasks", asyn
   await page.getByRole("button", { name: "Create project" }).click();
 
   await page.getByText("E2E Project").click();
+  await expect(page.getByPlaceholder("New task title…")).toBeVisible();
+  const observer = await page.context().newPage();
+  const subscribed = observer.waitForResponse(
+    (r) => r.url().endsWith("/events") && r.ok(),
+  );
+  await observer.goto(page.url());
+  await subscribed;
+  await expect(observer.getByPlaceholder("New task title…")).toBeVisible();
   await page.getByPlaceholder("New task title…").fill("E2E First Task");
   await page.getByRole("button", { name: "Add task" }).click();
   await expect(page.getByText("E2E First Task").first()).toBeVisible();
+  await expect(observer.getByText("E2E First Task").first()).toBeVisible();
+  await observer.close();
   await page.reload();
   await expect(page.getByText("E2E First Task").first()).toBeVisible();
+  await page.getByRole("link", { name: "Schedule Timeline" }).click();
+  await page.getByRole("button", { name: "Generate schedule" }).click();
+  await expect(page.getByText("Version 1", { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
 });

@@ -53,7 +53,7 @@ class AIRepository:
     async def create_job(
         self,
         org_id: UUID,
-        project_id: UUID,
+        project_id: UUID | None,
         created_by_id: UUID,
         job_type: str,
         input_payload: dict[str, object],

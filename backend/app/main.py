@@ -21,12 +21,15 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import HttpSettings, Settings
 from app.core.errors import AppError
 from app.db.session import create_session_factory
+from app.events import notify
+from app.events import router as events_router
 from app.modules.ai.router import router as ai_router
 from app.modules.allocation.router import router as allocation_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.auth.router import clear_auth_cookies
 from app.modules.auth.router import router as auth_router
 from app.modules.github.router import router as github_router
+from app.modules.jobs import router as jobs_router
 from app.modules.orgs.router import router as orgs_router
 from app.modules.projects.router import router as projects_router
 from app.modules.scheduling.router import router as scheduling_router
@@ -144,6 +147,13 @@ async def trace(
             )
         )
         response = failure(request, 500, "INTERNAL_ERROR", "Unexpected server error.")
+    org_id = request.path_params.get("org_id")
+    if (
+        org_id
+        and request.method in ("POST", "PATCH", "DELETE", "PUT")
+        and 200 <= response.status_code < 300
+    ):
+        await notify(request.app.state.redis, org_id)
     duration_ms = round((monotonic() - start) * 1000, 2)
     if hasattr(request.app.state, "latencies"):
         request.app.state.latencies.append(duration_ms)
@@ -189,6 +199,8 @@ async def ready(request: Request) -> Response:
     return JSONResponse({"status": "ready"})
 
 
+app.include_router(events_router)
+app.include_router(jobs_router)
 app.include_router(auth_router)
 app.include_router(orgs_router)
 app.include_router(projects_router)

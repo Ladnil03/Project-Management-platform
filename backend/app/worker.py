@@ -15,6 +15,11 @@ worker = Celery(
     include=["app.modules.ai.tasks"],
 )
 worker.conf.update(
+    task_default_queue="ai",
+    worker_prefetch_multiplier=1,
+    task_acks_late=True,
+    task_ignore_result=True,
+    broker_transport_options={"socket_timeout": 10, "socket_connect_timeout": 5},
     accept_content=["json"],
     task_serializer="json",
     broker_connection_retry_on_startup=True,

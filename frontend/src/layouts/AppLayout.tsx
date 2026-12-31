@@ -1,9 +1,11 @@
+import { useWorkspaceEvents } from "../lib/jobs";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../features/auth/AuthContext";
 
 export function AppLayout() {
   const { user, orgs, activeOrg, setActiveOrgId, loading, logout } = useAuth();
   const location = useLocation();
+  useWorkspaceEvents(activeOrg?.id);
 
   if (loading) {
     return (

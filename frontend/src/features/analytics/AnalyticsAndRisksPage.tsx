@@ -42,6 +42,26 @@ export function AnalyticsAndRisksPage() {
       apiFetch<OrgAnalytics>(`/api/v1/orgs/${activeOrg!.id}/analytics`),
   });
 
+  const showOperations =
+    activeOrg?.role === "owner" || activeOrg?.role === "admin";
+  const operations = useQuery({
+    queryKey: ["operations", activeOrg?.id],
+    enabled: showOperations,
+    refetchInterval: 30000,
+    queryFn: () =>
+      apiFetch<{
+        jobs_24h: { kind: string; status: string; count: number }[];
+        tokens_24h: number;
+        pending: number;
+        redelivered_pending: number;
+        oldest_seconds: number;
+      }>(`/api/v1/orgs/${activeOrg!.id}/operations/metrics`),
+  });
+  const ops = operations.data;
+  const failures = ops?.jobs_24h
+    .filter((row) => row.status === "failed")
+    .reduce((n, row) => n + row.count, 0);
+
   const projectsQ = useQuery({
     queryKey: ["projects", activeOrg?.id],
     enabled: Boolean(activeOrg),
@@ -149,6 +169,40 @@ export function AnalyticsAndRisksPage() {
         </div>
       </div>
 
+      {showOperations && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="font-medium text-slate-900">Background jobs</h2>
+          {ops ? (
+            <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
+              {[
+                ["Pending", ops.pending],
+                [
+                  "Oldest pending",
+                  ops.pending ? Math.round(ops.oldest_seconds) + " s" : "—",
+                ],
+                ["Retried and pending", ops.redelivered_pending],
+                ["Failed in 24h", failures],
+                ["AI tokens in 24h", ops.tokens_24h.toLocaleString()],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs font-medium text-slate-500">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold text-slate-900">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-sm text-slate-500">
+              {operations.isError
+                ? "Job metrics unavailable."
+                : "Loading job metrics…"}
+            </p>
+          )}
+        </section>
+      )}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-medium text-slate-900">Project Risk Alerts</h2>

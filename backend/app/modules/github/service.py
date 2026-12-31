@@ -17,6 +17,7 @@ from app.core.errors import (
     UnauthorizedError,
 )
 from app.db.session import set_github_installation_context, set_tenant_context
+from app.modules.ai.repository import AIRepository
 from app.modules.github.client import GitHubClient, GitHubClientError, LiveGitHubClient
 from app.modules.github.models import GitHubEvent, GitHubInstallation
 from app.modules.github.repository import GitHubRepositoryStore
@@ -275,86 +276,111 @@ class GitHubService:
             if existing_event is not None:
                 return {"status": "duplicate"}
 
-            self.session.add(
-                GitHubEvent(
-                    org_id=inst.org_id,
-                    installation_fk_id=inst.id,
-                    delivery_id=delivery_id,
-                    event_type=event_type,
-                    payload=payload,
-                )
+            event = GitHubEvent(
+                org_id=inst.org_id,
+                installation_fk_id=inst.id,
+                delivery_id=delivery_id,
+                event_type=event_type,
+                payload=payload,
             )
+            self.session.add(event)
+            await self.session.flush()
+            job = await AIRepository(self.session).create_job(
+                inst.org_id,
+                None,
+                inst.connected_by_id,
+                "github_event",
+                {"delivery_id": delivery_id},
+            )
+            return {"status": "queued", "job_id": str(job.id)}
 
-            repo_data = payload.get("repository")
-            if isinstance(repo_data, dict) and "id" in repo_data:
-                lang = str(repo_data.get("language") or "").strip().lower()
-                repo = await self.repo.upsert_repo(
-                    org_id=inst.org_id,
-                    installation_fk_id=inst.id,
-                    repo_id=int(repo_data["id"]),
-                    full_name=str(repo_data.get("full_name", "unknown/repo")),
-                    suggested_skills=[lang] if lang else [],
+    async def sync_event(self, org_id: UUID, delivery_id: str) -> dict[str, str]:
+        event = await self.repo.get_event_by_delivery(org_id, delivery_id)
+        if event is None:
+            return {"status": "ignored"}
+        payload: dict[str, Any] = event.payload
+        event_type = event.event_type
+        dict_installation = payload["installation"]
+        if not isinstance(dict_installation, dict):
+            return {"status": "ignored"}
+        inst = await self.repo.get_installation_by_external_id(
+            int(str(dict_installation["id"]))
+        )
+        if (
+            inst is None
+            or inst.org_id != org_id
+            or inst.id != event.installation_fk_id
+            or inst.status != "active"
+            or self.settings.github_installation_orgs.get(inst.installation_id)
+            != org_id
+        ):
+            return {"status": "ignored"}
+        repo_data = payload.get("repository")
+        if isinstance(repo_data, dict) and "id" in repo_data:
+            lang = str(repo_data.get("language") or "").strip().lower()
+            repo = await self.repo.upsert_repo(
+                org_id=inst.org_id,
+                installation_fk_id=inst.id,
+                repo_id=int(repo_data["id"]),
+                full_name=str(repo_data.get("full_name", "unknown/repo")),
+                suggested_skills=[lang] if lang else [],
+            )
+            if event_type == "issues" and isinstance(payload.get("issue"), dict):
+                issue = payload["issue"]
+                opened_at = _parse_dt(issue.get("created_at"))
+                closed_at = (
+                    _parse_dt(issue["closed_at"]) if issue.get("closed_at") else None
                 )
-                if event_type == "issues" and isinstance(payload.get("issue"), dict):
-                    issue = payload["issue"]
-                    opened_at = _parse_dt(issue.get("created_at"))
-                    closed_at = (
-                        _parse_dt(issue["closed_at"])
-                        if issue.get("closed_at")
-                        else None
-                    )
-                    updated_at = _parse_dt(issue.get("updated_at"))
-                    cycle = (
-                        round((closed_at - opened_at).total_seconds() / 3600.0, 2)
-                        if closed_at
-                        else None
-                    )
-                    await self.repo.upsert_item(
-                        org_id=inst.org_id,
-                        repository_id=repo.id,
-                        item_type="issue",
-                        external_id=int(issue["id"]),
-                        number=int(issue["number"]),
-                        title=str(issue.get("title", "")),
-                        state="closed" if issue.get("state") == "closed" else "open",
-                        opened_at=opened_at,
-                        closed_at=closed_at,
-                        cycle_time_hours=cycle,
-                        external_updated_at=updated_at,
-                    )
-                elif event_type == "pull_request" and isinstance(
-                    payload.get("pull_request"), dict
-                ):
-                    pr = payload["pull_request"]
-                    opened_at = _parse_dt(pr.get("created_at"))
-                    merged_at = (
-                        _parse_dt(pr["merged_at"]) if pr.get("merged_at") else None
-                    )
-                    closed_at = merged_at or (
-                        _parse_dt(pr["closed_at"]) if pr.get("closed_at") else None
-                    )
-                    updated_at = _parse_dt(pr.get("updated_at"))
-                    state = (
-                        "merged"
-                        if merged_at is not None
-                        else ("closed" if pr.get("state") == "closed" else "open")
-                    )
-                    cycle = (
-                        round((closed_at - opened_at).total_seconds() / 3600.0, 2)
-                        if closed_at
-                        else None
-                    )
-                    await self.repo.upsert_item(
-                        org_id=inst.org_id,
-                        repository_id=repo.id,
-                        item_type="pull_request",
-                        external_id=int(pr["id"]),
-                        number=int(pr["number"]),
-                        title=str(pr.get("title", "")),
-                        state=state,
-                        opened_at=opened_at,
-                        closed_at=closed_at,
-                        cycle_time_hours=cycle,
-                        external_updated_at=updated_at,
-                    )
-            return {"status": "processed"}
+                updated_at = _parse_dt(issue.get("updated_at"))
+                cycle = (
+                    round((closed_at - opened_at).total_seconds() / 3600.0, 2)
+                    if closed_at
+                    else None
+                )
+                await self.repo.upsert_item(
+                    org_id=inst.org_id,
+                    repository_id=repo.id,
+                    item_type="issue",
+                    external_id=int(issue["id"]),
+                    number=int(issue["number"]),
+                    title=str(issue.get("title", "")),
+                    state="closed" if issue.get("state") == "closed" else "open",
+                    opened_at=opened_at,
+                    closed_at=closed_at,
+                    cycle_time_hours=cycle,
+                    external_updated_at=updated_at,
+                )
+            elif event_type == "pull_request" and isinstance(
+                payload.get("pull_request"), dict
+            ):
+                pr = payload["pull_request"]
+                opened_at = _parse_dt(pr.get("created_at"))
+                merged_at = _parse_dt(pr["merged_at"]) if pr.get("merged_at") else None
+                closed_at = merged_at or (
+                    _parse_dt(pr["closed_at"]) if pr.get("closed_at") else None
+                )
+                updated_at = _parse_dt(pr.get("updated_at"))
+                state = (
+                    "merged"
+                    if merged_at is not None
+                    else ("closed" if pr.get("state") == "closed" else "open")
+                )
+                cycle = (
+                    round((closed_at - opened_at).total_seconds() / 3600.0, 2)
+                    if closed_at
+                    else None
+                )
+                await self.repo.upsert_item(
+                    org_id=inst.org_id,
+                    repository_id=repo.id,
+                    item_type="pull_request",
+                    external_id=int(pr["id"]),
+                    number=int(pr["number"]),
+                    title=str(pr.get("title", "")),
+                    state=state,
+                    opened_at=opened_at,
+                    closed_at=closed_at,
+                    cycle_time_hours=cycle,
+                    external_updated_at=updated_at,
+                )
+        return {"status": "processed"}

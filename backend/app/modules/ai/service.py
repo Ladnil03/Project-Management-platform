@@ -5,7 +5,6 @@ from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
 from app.core.deps import TenantContext
@@ -105,21 +104,15 @@ class AIService:
             idempotency_key=payload.idempotency_key,
             input_payload={"requirement_text": payload.requirement_text},
         )
-        from app.modules.ai.tasks import run_ai_decomposition
-
-        await run_in_threadpool(
-            run_ai_decomposition.apply_async,
-            args=[str(tenant.org_id), str(job.id)],
-            countdown=1,
-        )
         return JobStatusResponse.model_validate(job)
 
     async def get_job(self, tenant: TenantContext, job_id: UUID) -> JobStatusResponse:
         job = await self.repo.get_job(tenant.org_id, job_id)
-        if job is None:
+        if job is None or job.project_id is None:
             raise NotFoundError("JOB_NOT_FOUND", "Background job not found.")
-        if job.project_id is not None:
-            await self.project_service._require_project_access(tenant, job.project_id)
+        await self.project_service._require_project_access(
+            tenant, job.project_id, require_manage=job.job_type != "ai_decompose"
+        )
         return JobStatusResponse.model_validate(job)
 
     async def execute_decomposition(
@@ -129,11 +122,7 @@ class AIService:
         provider: LLMProvider | None = None,
     ) -> None:
         job = await self.repo.get_job(org_id, job_id, lock=True)
-        if job is None:
-            # If the worker beat the producer's commit, wait for its quota lock.
-            await self.repo.lock_quota(org_id)
-            job = await self.repo.get_job(org_id, job_id, lock=True)
-        if job is None or job.status != "queued":
+        if job is None or job.job_type != "ai_decompose" or job.status != "queued":
             return
 
         job.status = "running"
@@ -225,7 +214,11 @@ class AIService:
             tenant, project_id, require_manage=True
         )
         job = await self.repo.get_job(tenant.org_id, job_id, lock=True)
-        if job is None or job.project_id != project_id:
+        if (
+            job is None
+            or job.job_type != "ai_decompose"
+            or job.project_id != project_id
+        ):
             raise NotFoundError("JOB_NOT_FOUND", "AI decomposition job not found.")
         if job.status != "completed":
             raise ValidationAppError(

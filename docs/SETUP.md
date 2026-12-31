@@ -27,7 +27,7 @@ uv run --locked --env-file ../.env.migrate alembic current --check-heads
 
 Revision `0008` limits write access to membership rows, audit history and Alembic metadata. Earlier installations that shared a schema with unrelated tables should review existing grants to `pm_runtime`. New installations grant access only to application tables.
 
-Start the three processes in the [README](../README.md). Vite proxies `/api` to `http://127.0.0.1:8000`. Check `/api/v1/health/ready` through the proxy. The worker is a separate process. The Windows development command uses Celery's solo pool.
+Start the four processes in the [README](../README.md). Vite proxies `/api` to `http://127.0.0.1:8000`. Check `/api/v1/health/ready` through the proxy. The worker is a separate process. The Windows development command uses Celery's solo pool.
 
 ## GitHub App
 
@@ -37,7 +37,20 @@ An operator must verify who controls each GitHub App installation. Map each inst
 
 Serve `frontend/dist` from `npm run build` behind HTTPS. Configure SPA fallback and proxy `/api` to the API on the same origin so the browser can read its CSRF cookie. Set the exact origin in `CORS_ORIGINS`. Trust forwarded headers only from your reverse proxy. Set request-size and timeout limits there and keep database and Redis credentials server-side.
 
-Run the API without reload and supervise a separate Celery worker. Use isolated Upstash databases for each environment. Authentication fails with 503 when rate limiting is unavailable. Monitor readiness, job failures, queue age, connection counts and provider usage. Run a staging job through the worker before release.
+Deploy migration `0009` before switching clients. Drain the old workers and stop old producers first. The migration backfills queued jobs. Run the API without reload, supervise one or more outbox relays and run workers for all three queues. From `backend/` with runtime variables injected, use independent processes.
+
+```sh
+uv run --locked python -m app.relay
+uv run --locked celery -A app.worker:worker worker -Q ai -n ai@%h --loglevel=INFO
+uv run --locked celery -A app.worker:worker worker -Q scheduling -n scheduling@%h --concurrency=1 --loglevel=INFO
+uv run --locked celery -A app.worker:worker worker -Q integrations -n integrations@%h --loglevel=INFO
+```
+
+The [Caddy configuration](../infra/Caddyfile) serves the SPA and streams API responses. Set `APP_HOST` to your hostname, `WEB_ROOT` to the absolute path of the built client, and `API_UPSTREAM` to the private API address. A CDN can cache hashed `/assets/*` files for a year. Bypass caching and buffering for `/api/*`, including event streams. Allow long-lived connections. Use an isolated Upstash database with Redis Pub/Sub and Celery command support.
+
+Owners and admins can inspect pending work, age, retries, failures and AI token counts in Analytics. A rising oldest-job age warrants checking relay logs, Redis connectivity and subscriptions for the affected worker queue. An idle relay queries Neon every two seconds, which can prevent database suspension. Drain outstanding jobs before a rollback to revision `0008`, which removes the outbox.
+
+Run `caddy validate --config infra/Caddyfile` from the repository root before starting the proxy with `caddy run --config infra/Caddyfile`. Use isolated Upstash databases for each environment. Authentication fails with 503 when rate limiting is unavailable. Monitor readiness, job failures, queue age, connection counts and provider usage. Run a staging job through each queue before release.
 
 ### Backups
 

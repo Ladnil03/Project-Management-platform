@@ -1,8 +1,10 @@
 # Database design
 
-Revision `0001` enables pgvector if needed. Downgrades retain the extension because other schemas may use it. The current migration head is `0008`. Use the owner for migrations and `pm_runtime` for API and worker queries. The runtime role has read-only access to the Alembic revision and cannot edit or delete audit history.
+Revision `0001` enables pgvector if needed. Downgrades retain the extension because other schemas may use it. The current migration head is `0009`. Use the owner for migrations and `pm_runtime` for API and worker queries. The runtime role has read-only access to the Alembic revision and cannot edit or delete audit history.
 
 Tenant-scoped queries use transaction-local settings. Membership discovery allows a user to read their own memberships before choosing an organization. Writes require the active organization. The readiness check verifies that [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) is active on projects and memberships.
+
+The `job_outbox` table holds routing IDs, job kind, delivery count and the next eligible time. A composite foreign key ties each row to the corresponding organization and job. See [job delivery](ARCHITECTURE.md#job-delivery).
 
 ## Relationships and migration boundaries
 

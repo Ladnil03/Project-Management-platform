@@ -1,7 +1,6 @@
 import json
 import os
-from unittest.mock import MagicMock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -10,11 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
-from app.db.session import create_session_factory, set_tenant_context
 from app.main import app, lifespan
 from app.modules.ai.provider import MockLLMProvider
 from app.modules.ai.schemas import DecompositionOutput
-from app.modules.ai.service import AIService, wrap_untrusted_requirement
+from app.modules.ai.service import wrap_untrusted_requirement
+from tests.job_helpers import deliver
 
 
 def test_decomposition_schema_rejects_cycles_and_bad_refs() -> None:
@@ -81,11 +80,6 @@ def test_wrap_untrusted_requirement_neutralizes_closing_tag() -> None:
 async def test_phase2a_ai_pipeline_approval_and_rls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        "app.modules.ai.tasks.run_ai_decomposition.apply_async",
-        MagicMock(),
-    )
-
     async with (
         lifespan(app),
         httpx.AsyncClient(
@@ -180,19 +174,8 @@ async def test_phase2a_ai_pipeline_approval_and_rls(
         )
         provider = MockLLMProvider(["{invalid json", valid_json])
         settings = Settings()
-        engine = create_async_engine(
-            settings.database_url, connect_args=settings.db_connect_args
-        )
-        factory = create_session_factory(engine)
-        try:
-            async with factory() as session, session.begin():
-                await set_tenant_context(session, UUID(org_a["id"]))
-                await AIService(session, settings).execute_decomposition(
-                    UUID(org_a["id"]), UUID(job_id), provider=provider
-                )
-        finally:
-            await engine.dispose()
-
+        monkeypatch.setattr("app.modules.ai.service.build_provider", lambda _: provider)
+        await deliver(app, org_a["id"], job_id, "ai")
         assert len(provider.calls) == 2
         assert "PREVIOUS OUTPUT FAILED VALIDATION" in provider.calls[1][1]
 

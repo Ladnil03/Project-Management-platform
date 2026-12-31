@@ -135,6 +135,7 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, code, message);
   }
 
+  if (headers.get("Accept") === "text/event-stream") return res as T;
   if (res.status === 204) {
     return undefined as T;
   }

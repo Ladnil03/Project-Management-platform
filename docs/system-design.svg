@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="798" viewBox="0 0 1080 798" role="img" aria-labelledby="title description">
   <title id="title">Project Management Platform system design</title>
-  <desc id="description">The React client and GitHub App connect to FastAPI. FastAPI handles access, allocation and scheduling. It persists data in Neon PostgreSQL and uses Upstash Redis for rate limits and job delivery. A Celery worker loads requirements from Neon, calls Groq, validates the response and saves a draft to Neon. The client polls FastAPI for the draft and submits approval.</desc>
+  <desc id="description">The React client connects to FastAPI over HTTP and server-sent events. FastAPI stores jobs in Neon with a transactional outbox. A relay publishes to Upstash Redis. Celery workers handle AI drafting with Groq, scheduling with OR-Tools, and GitHub webhook processing.</desc>
   <defs>
     <style>
       text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #152d46 }
@@ -46,7 +46,7 @@
     <text class="body" x="102" y="76">Issues and pull requests</text>
   </g>
   <path class="line" marker-start="url(#arrow)" d="M90 146V204"/>
-  <text class="label" x="110" y="181">/api/v1 via same-origin proxy</text>
+  <text class="label" x="110" y="181">HTTPS and SSE via reverse proxy</text>
   <path class="line" marker-start="url(#arrow)" d="M664 146V204"/>
   <text class="label" x="684" y="181">API calls and signed webhooks</text>
 
@@ -61,13 +61,13 @@
     <text class="detail" x="30" y="129">Roles and tenant checks</text>
     <text class="feature" x="374" y="100">Task allocation</text>
     <text class="detail" x="374" y="129">Weighted recommendations</text>
-    <text class="feature" x="694" y="100">Scheduling</text>
-    <text class="detail" x="694" y="129">OR-Tools CP-SAT solver</text>
+    <text class="feature" x="694" y="100">Operations</text>
+    <text class="detail" x="694" y="129">Job status and metrics</text>
   </g>
   <path class="line" marker-start="url(#arrow)" d="M90 374V432"/>
   <text class="label" x="110" y="410">Read and write project data</text>
-  <path class="job" d="M664 368V432"/>
-  <text class="job-label" x="684" y="410">Queue AI jobs</text>
+  <path class="line" marker-start="url(#arrow)" d="M664 374V432"/>
+  <text class="job-label" x="684" y="410">Rate limits and live updates</text>
 
   <!-- Managed data services -->
   <g transform="translate(38 438)">
@@ -90,10 +90,12 @@
     <text class="body" x="102" y="76">Auth rate limits · Celery broker</text>
   </g>
 
-  <!-- Background task decomposition -->
+  <path class="job" d="M468 491H606"/>
+  <text class="job-label" text-anchor="middle" x="540" y="479">Outbox</text>
+  <text class="job-label" text-anchor="middle" x="540" y="516">relay</text>
   <path class="job" marker-start="url(#purple)" d="M90 550V652"/>
-  <text class="job-label" x="110" y="593">Load requirement</text>
-  <text class="job-label" x="110" y="621">Save draft</text>
+  <text class="job-label" x="110" y="593">Read inputs</text>
+  <text class="job-label" x="110" y="621">Save results</text>
   <path class="job" d="M827 544V589Q827 601 815 601H400Q388 601 388 613V652"/>
   <text class="job-label" text-anchor="middle" x="608" y="586">Deliver job and organization IDs</text>
   <g transform="translate(38 658)">
@@ -103,12 +105,12 @@
       <rect x="-15" y="-16" width="30" height="32" rx="4"/>
       <path d="m-9-7 2.5 3L-2-10M3-7h6M-9 2H9M-9 9H4"/>
     </g>
-    <text class="title" x="102" y="46">Celery worker</text>
-    <text class="body" x="102" y="76">Draft and dependency checks</text>
+    <text class="title" x="102" y="46">Celery workers</text>
+    <text class="body" x="102" y="76">AI · OR-Tools · GitHub sync</text>
   </g>
   <path class="job" d="M468 701H606"/>
   <path class="job" d="M612 721H474"/>
-  <text class="job-label" text-anchor="middle" x="540" y="688">Prompt</text>
+  <text class="job-label" text-anchor="middle" x="540" y="688">AI prompt</text>
   <text class="job-label" text-anchor="middle" x="540" y="749">JSON</text>
   <g transform="translate(612 658)">
     <rect class="card" width="430" height="106" rx="16"/>

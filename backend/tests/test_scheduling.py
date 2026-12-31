@@ -1,6 +1,6 @@
 import os
 from datetime import UTC, date, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
+from app.db.session import set_tenant_context
 from app.main import app, lifespan
 from app.modules.scheduling.solver import (
     DeveloperCalendar,
@@ -15,6 +16,8 @@ from app.modules.scheduling.solver import (
     solve_project_schedule,
     validate_schedule_hard_constraints,
 )
+from app.relay import dispatch
+from tests.job_helpers import deliver
 
 
 def _cal(mid: object, leaves: set[date] | None = None) -> DeveloperCalendar:
@@ -186,10 +189,37 @@ async def test_phase2c_schedule_api_and_rls() -> None:
             headers={"Authorization": f"Bearer {token_a}"},
             json={"horizon_start": "2026-12-28"},
         )
-        assert gen.status_code == 201
-        sched_id = gen.json()["id"]
-        assert gen.json()["status"] == "draft"
-        assert len(gen.json()["entries"]) == 1
+        assert gen.status_code == 202
+        job_id = gen.json()["id"]
+        url = f"/api/v1/orgs/{org_a['id']}/jobs/{job_id}"
+        headers = {"Authorization": f"Bearer {token_a}"}
+        assert (await client.get(url, headers=headers)).json()["status"] == "queued"
+        assert (
+            await client.get(url, headers={"Authorization": f"Bearer {token_b}"})
+        ).status_code == 403
+
+        def offline(queue: str, org: UUID, job: UUID) -> None:
+            raise ConnectionError("broker offline")
+
+        async with app.state.session_factory() as session:
+            assert await dispatch(session.bind, offline) == 1
+            async with session.begin():
+                await set_tenant_context(session, UUID(org_a["id"]))
+                await session.execute(
+                    text("UPDATE job_outbox SET available_at=now() WHERE job_id=:job"),
+                    {"job": job_id},
+                )
+        stats = await client.get(
+            f"/api/v1/orgs/{org_a['id']}/operations/metrics", headers=headers
+        )
+        assert stats.json()["pending"] == 1
+        result = await deliver(app, org_a["id"], job_id, "scheduling")
+        assert (await client.get(url, headers=headers)).json()[
+            "result_payload"
+        ] == result
+        sched_id = result["id"]
+        assert result["status"] == "draft"
+        assert len(result["entries"]) == 1
 
         app_resp = await client.post(
             f"/api/v1/orgs/{org_a['id']}/schedules/{sched_id}/approve",

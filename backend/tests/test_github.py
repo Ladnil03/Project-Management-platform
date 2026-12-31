@@ -14,6 +14,7 @@ from app.core.errors import UnauthorizedError
 from app.main import app, lifespan
 from app.modules.github.client import MockGitHubClient
 from app.modules.github.service import verify_webhook_signature
+from tests.job_helpers import deliver
 
 
 def _sign(body: bytes, secret: str) -> str:
@@ -166,7 +167,8 @@ async def test_phase3_github_webhooks_idempotency_and_disconnect(
             },
         )
         assert w1.status_code == 200
-        assert w1.json()["status"] == "processed"
+        assert w1.json()["status"] == "queued"
+        await deliver(app, org_a["id"], w1.json()["job_id"], "integrations")
 
         # 2. Replay exact same delivery -> duplicate, no duplicate items
         w_dup = await client.post(
@@ -207,6 +209,7 @@ async def test_phase3_github_webhooks_idempotency_and_disconnect(
             },
         )
         assert w_stale.status_code == 200
+        await deliver(app, org_a["id"], w_stale.json()["job_id"], "integrations")
 
         summary = (
             await client.get(
