@@ -1,3 +1,10 @@
+import {
+  ChevronRight,
+  FolderOpen,
+  LockKeyhole,
+  Plus,
+  Users,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,132 +77,161 @@ export function ProjectsPage() {
     createMutation.mutate();
   }
 
+  const projects = projectsQuery.data?.items;
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="page">
+      <header className="page-header">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Projects</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Active projects in {activeOrg?.name}.
-          </p>
+          <h1>Projects</h1>
+          <p>{activeOrg?.name}</p>
         </div>
         {canCreate && (
           <button
             onClick={() => setShowCreate((v) => !v)}
-            className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800"
+            aria-expanded={showCreate}
+            className={showCreate ? "secondary" : "primary"}
           >
+            {!showCreate && <Plus size={17} />}
             {showCreate ? "Cancel" : "New project"}
           </button>
         )}
-      </div>
-
+      </header>
       {showCreate && (
         <form
           onSubmit={handleSubmit}
-          className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+          className="bg-ice/70 rounded-xl p-4 sm:p-6 space-y-4"
         >
-          <h2 className="font-medium text-slate-900">Create project</h2>
+          <h2>Create project</h2>
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div role="alert" className="notice error">
               {error}
             </div>
           )}
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="proj_name"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Project name
-              </label>
+            <label>
+              Project name
               <input
-                id="proj_name"
-                type="text"
                 required
+                autoFocus
                 minLength={2}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full mt-1.5"
               />
-            </div>
-            <div>
-              <label
-                htmlFor="proj_vis"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Visibility
-              </label>
+            </label>
+            <label>
+              Visibility
               <select
-                id="proj_vis"
                 value={visibility}
                 onChange={(e) =>
                   setVisibility(e.target.value as "org" | "private")
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full mt-1.5"
               >
                 <option value="org">All organisation members</option>
                 <option value="private">Private (project members only)</option>
               </select>
-            </div>
-          </div>
-          <div>
-            <label
-              htmlFor="proj_desc"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Description
             </label>
+          </div>
+          <label>
+            Description
             <textarea
-              id="proj_desc"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1.5 w-full"
             />
-          </div>
+          </label>
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+            className="primary"
           >
             {createMutation.isPending ? "Creating…" : "Create project"}
           </button>
         </form>
       )}
-
       {projectsQuery.isLoading ? (
-        <p className="text-sm text-slate-500">Loading projects…</p>
+        <p role="status" className="text-muted">
+          Loading projects…
+        </p>
       ) : projectsQuery.isError ? (
-        <p className="text-sm text-red-600">Failed to load projects.</p>
-      ) : projectsQuery.data?.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-sm font-medium text-slate-900">No projects yet</p>
-          <p className="mt-1 text-sm text-slate-500">
+        <p role="alert" className="notice error">
+          Failed to load projects.{" "}
+          <button
+            className="text-link"
+            onClick={() => void projectsQuery.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      ) : !projects?.length ? (
+        <div className="border-y border-line py-12 text-center">
+          <FolderOpen className="mx-auto mb-3" size={26} />
+          <h2>No projects yet</h2>
+          <p className="mt-1 text-muted">
             {canCreate
-              ? "Create your first project to start tracking tasks."
-              : "Ask a manager or admin to create or add you to a project."}
+              ? "Create your first project to start adding tasks."
+              : "Ask a manager or admin to add you to a project."}
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {projectsQuery.data?.items.map((project) => (
-            <Link
-              key={project.id}
-              to={`/projects/${project.id}`}
-              className="block rounded-xl border border-slate-200 bg-white p-5 hover:border-indigo-300 transition-colors"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold text-slate-900">{project.name}</h2>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 capitalize">
-                  {project.visibility === "private" ? "Private" : "Org"}
+        <section
+          aria-label="Project list"
+          className="border-y border-line divide-y divide-line"
+        >
+          <div className="project-row hidden md:grid py-3 data-label">
+            <span>Project</span>
+            <span>Visibility</span>
+            <span>Target date</span>
+          </div>
+          {projects.map((project) => {
+            const restricted = project.visibility === "private";
+            const Icon = restricted ? LockKeyhole : Users;
+            return (
+              <Link
+                key={project.id}
+                to={`/projects/${project.id}`}
+                className="project-row grid group hover:bg-ice/70 py-4 sm:py-5"
+              >
+                <div className="max-md:col-span-2">
+                  <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                    {project.name}
+                  </h2>
+                  {project.description && (
+                    <p className="mt-1.5 text-muted leading-5 line-clamp-2">
+                      {project.description}
+                    </p>
+                  )}
+                </div>
+                <span className="flex items-center gap-2 text-[13px]">
+                  <Icon size={15} className="text-muted" />
+                  {restricted ? "Private" : "Organisation"}
                 </span>
-              </div>
-              <p className="mt-2 line-clamp-2 text-sm text-slate-600">
-                {project.description || "No description provided."}
-              </p>
-            </Link>
-          ))}
-        </div>
+                <span className="text-[13px] text-muted">
+                  <span className="sr-only">Target date </span>
+                  {project.target_end_date ? (
+                    <time dateTime={project.target_end_date}>
+                      {new Date(
+                        project.target_end_date + "T00:00:00",
+                      ).toLocaleDateString(undefined, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </time>
+                  ) : (
+                    "No target date"
+                  )}
+                </span>
+                <ChevronRight
+                  size={17}
+                  className="text-muted group-hover:text-ink max-md:row-start-1 max-md:col-start-3"
+                />
+              </Link>
+            );
+          })}
+        </section>
       )}
     </div>
   );

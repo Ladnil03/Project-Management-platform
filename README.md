@@ -25,16 +25,18 @@ Teams can also create tasks manually, including when the AI provider is unavaila
 
 ## System design
 
-[![System design showing React and GitHub connected to FastAPI, Neon PostgreSQL for shared data, and Upstash Redis delivering jobs to a Celery worker that calls Groq.](docs/system-design.svg)](docs/system-design.svg)
+[![React connects through a reverse proxy to FastAPI. A relay publishes jobs from the Neon PostgreSQL outbox to Upstash Redis for AI, scheduling and GitHub integration workers.](docs/system-design.svg)](docs/system-design.svg)
 
 [Open the full-size diagram](docs/system-design.svg) · [Architecture and permissions](docs/ARCHITECTURE.md) · [Database relationships](docs/DATABASE.md)
 
-The backend is a **modular monolith**. FastAPI, an outbox relay, and independently scalable Celery workers share the Python codebase.
+The backend is a **modular monolith**. FastAPI, an outbox relay, and independently scalable Celery workers share the Python codebase. Each worker in the diagram represents a separate queue. A single Celery process can serve all three during development.
+
+The [Caddy configuration](infra/Caddyfile) serves the React build and proxies API requests. A CDN is optional. Monitoring and logging represent application metrics and logs.
 
 - **Interactive requests.** The React and TypeScript client calls `/api/v1` through a same-origin proxy. FastAPI checks organization membership and project permissions. Neon PostgreSQL enforces row-level security on tenant data.
 - **AI drafts.** FastAPI saves the requirement and an outbox record in one Neon transaction. The relay forwards committed job IDs and organization IDs to Upstash Redis. Celery calls Groq’s `openai/gpt-oss-120b`, validates the returned JSON and dependency graph, and saves the draft. The browser listens for server-sent events and periodically checks pending jobs in case it misses an update. Approval creates the project tasks.
 - **Planning.** The API scores assignees. A scheduling worker runs Google OR-Tools CP-SAT for schedule generation and simulations. The solver respects dependencies, working hours, leave, and pinned starts. It penalizes late finishes more heavily for higher-priority tasks.
-- **GitHub integration.** A GitHub App connects repositories to projects. The API verifies signatures and deduplicates deliveries. An integration worker updates issue and pull request records.
+- **GitHub integration.** FastAPI calls the GitHub API to list repositories and manage installations. It verifies webhook signatures and deduplicates deliveries. The integration worker processes saved events to update issue and pull request records.
 
 ### How assignment recommendations work
 

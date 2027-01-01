@@ -1,3 +1,5 @@
+import { ArrowLeft } from "lucide-react";
+import { Avatar } from "../../components/Identity";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,38 +162,28 @@ export function ScheduleTimelinePage() {
 
   const latest = schedulesQ.data?.[0];
 
-  const byAssignee = new Map<string, ScheduleEntry[]>();
-  for (const e of latest?.entries ?? []) {
-    const list = byAssignee.get(e.assignee_name) ?? [];
-    list.push(e);
-    byAssignee.set(e.assignee_name, list);
-  }
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="page">
+      <header className="page-header">
         <div>
-          <Link
-            to={`/projects/${projectId!}`}
-            className="text-xs font-medium text-indigo-700 hover:underline"
-          >
-            ← Back to Kanban board
+          <Link className="back-link mb-2" to={`/projects/${projectId!}`}>
+            <ArrowLeft size={15} /> Back to Kanban board
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-            Schedule Timeline (CP-SAT)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Constraint-based schedule respecting dependencies, working hours,
-            leaves, and pinned tasks.
-          </p>
+          <h1>Schedule timeline</h1>
+          {latest && (
+            <div className="mt-2 flex items-center gap-2 text-[13px] text-muted flex-wrap">
+              <span>Version {latest.version}</span>
+              <span className="tag capitalize">{latest.status}</span>
+              <span>CP-SAT · {latest.solver_status}</span>
+            </div>
+          )}
         </div>
-
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <button
+              className={latest?.status === "draft" ? "secondary" : "primary"}
               onClick={() => generateMutation.mutate()}
               disabled={generateMutation.isPending}
-              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
             >
               {generateMutation.isPending
                 ? "Solving…"
@@ -199,156 +191,143 @@ export function ScheduleTimelinePage() {
                   ? "Replan schedule"
                   : "Generate schedule"}
             </button>
-            {latest && latest.status === "draft" && (
+            {latest?.status === "draft" && (
               <button
-                onClick={() => approveMutation.mutate(latest.id)}
+                className="primary"
                 disabled={approveMutation.isPending}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                onClick={() => approveMutation.mutate(latest.id)}
               >
                 Approve v{latest.version}
               </button>
             )}
           </div>
         )}
-      </div>
-
+      </header>
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
+        <p role="alert" className="notice error">
           {error}
-        </div>
+        </p>
       )}
-
       {schedulesQ.isLoading ? (
-        <p className="text-sm text-slate-500">Loading schedules…</p>
+        <p className="text-muted" role="status">
+          Loading schedules…
+        </p>
+      ) : schedulesQ.isError ? (
+        <p role="alert" className="notice error">
+          Could not load schedules.{" "}
+          <button
+            className="text-link"
+            onClick={() => void schedulesQ.refetch()}
+          >
+            Try again
+          </button>
+        </p>
       ) : !latest ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          No schedule generated yet. Assign tasks to developers and click{" "}
-          <strong>Generate schedule</strong>.
+        <div className="border-t border-line pt-6">
+          <h2>No schedule yet</h2>
+          <p className="mt-1 text-muted">
+            {canManage
+              ? "Assign tasks to team members, then generate a schedule."
+              : "A manager can generate a schedule once tasks are assigned."}
+          </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
-            <span className="font-semibold">Version {latest.version}</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium capitalize">
-              {latest.status}
-            </span>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-              Solver: {latest.solver_status}
-            </span>
-          </div>
-
+        <div className="space-y-5">
           {latest.warnings.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              {latest.warnings.join(" · ")}
-            </div>
+            <ul className="notice warning">
+              {latest.warnings.map((warning, index) => (
+                <li key={index}>{warning}</li>
+              ))}
+            </ul>
           )}
-
-          <div className="space-y-3">
-            {Array.from(byAssignee.entries()).map(([name, entries]) => (
-              <div
-                key={name}
-                className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5"
-              >
-                <h2 className="text-sm font-semibold text-slate-900">{name}</h2>
-                <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
-                  {entries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 text-xs space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-slate-900">
-                          {entry.task_title}
-                        </span>
-                        {entry.lateness_hours > 0 && (
-                          <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-700">
-                            +{entry.lateness_hours}h late
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-slate-600">
-                        {new Date(entry.start_at).toLocaleString()} →{" "}
-                        {new Date(entry.end_at).toLocaleString()}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          {latest.entries.length ? (
+            <Timeline entries={latest.entries} />
+          ) : (
+            <p className="text-muted">No tasks scheduled in this version.</p>
+          )}
         </div>
       )}
-
       {canManage && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <h2 className="font-medium text-slate-900">
-            What-If Simulation (Isolated from Active Schedule)
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <select
-              value={simScenario}
-              onChange={(e) =>
-                setSimScenario(
-                  e.target.value as
-                    | "extra_leave"
-                    | "new_urgent_task"
-                    | "unavailable_member"
-                    | "estimate_override",
-                )
-              }
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="new_urgent_task">New urgent task arrives</option>
-              <option value="unavailable_member">
-                My unavailability (preview only)
-              </option>
-            </select>
+        <section className="section">
+          <div>
+            <h2>What-if simulation</h2>
+            <p className="text-muted mt-1">
+              Preview the impact on deadlines before changing the schedule.
+            </p>
+          </div>
+          <div className="form-strip">
+            <label className="max-sm:w-full">
+              Scenario
+              <select
+                value={simScenario}
+                onChange={(e) =>
+                  setSimScenario(e.target.value as typeof simScenario)
+                }
+              >
+                <option value="new_urgent_task">New urgent task</option>
+                <option value="unavailable_member">
+                  My unavailability (preview only)
+                </option>
+              </select>
+            </label>
             {simScenario === "new_urgent_task" && (
               <>
-                <input
-                  value={simTitle}
-                  onChange={(e) => setSimTitle(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <input
-                  type="number"
-                  min="1"
-                  value={simHours}
-                  onChange={(e) => setSimHours(e.target.value)}
-                  className="w-20 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <label className="flex-1 basis-48">
+                  Task title
+                  <input
+                    value={simTitle}
+                    onChange={(e) => setSimTitle(e.target.value)}
+                  />
+                </label>
+                <label className="w-20">
+                  Hours
+                  <input
+                    type="number"
+                    min="1"
+                    value={simHours}
+                    onChange={(e) => setSimHours(e.target.value)}
+                  />
+                </label>
               </>
             )}
             <button
+              className="secondary"
               onClick={() => simulateMutation.mutate()}
               disabled={simulateMutation.isPending}
-              className="rounded-lg border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
             >
               {simulateMutation.isPending ? "Simulating…" : "Run simulation"}
             </button>
           </div>
           {simResult && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm flex flex-wrap items-center justify-between gap-4">
-              <div>
+            <div className="bg-ice rounded-lg p-4 flex items-center justify-between gap-4 flex-wrap">
+              <div role="status" className="space-y-1">
+                <h3>
+                  Simulation ·{" "}
+                  {simResult.scenario_type === "unavailable_member"
+                    ? "My unavailability"
+                    : "Urgent task"}
+                </h3>
                 <p>
-                  <strong>Before:</strong>{" "}
-                  {simResult.before_summary.total_lateness_hours ?? 0}h lateness
-                  ({simResult.before_summary.solver_status})
+                  Before · {simResult.before_summary.total_lateness_hours ?? 0}h
+                  late ({simResult.before_summary.solver_status})
                 </p>
                 <p>
-                  <strong>After:</strong>{" "}
-                  {simResult.after_summary.total_lateness_hours ?? 0}h lateness
-                  ({simResult.after_summary.solver_status})
+                  After · {simResult.after_summary.total_lateness_hours ?? 0}h
+                  late ({simResult.after_summary.solver_status})
                 </p>
               </div>
               {simResult.scenario_type !== "unavailable_member" && (
                 <button
+                  className="primary"
                   disabled={applySimMutation.isPending}
-                  onClick={() => applySimMutation.mutate(simResult.id)}
-                  className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Apply this simulation to the project schedule?",
+                      )
+                    )
+                      applySimMutation.mutate(simResult.id);
+                  }}
                 >
                   Apply simulation
                 </button>
@@ -358,5 +337,85 @@ export function ScheduleTimelinePage() {
         </section>
       )}
     </div>
+  );
+}
+
+const tick = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const range = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function Timeline({ entries }: { entries: ScheduleEntry[] }) {
+  const start = Math.min(...entries.map((entry) => Date.parse(entry.start_at)));
+  const end = Math.max(...entries.map((entry) => Date.parse(entry.end_at)));
+  const duration = Math.max(1, end - start);
+  // Keep each person's entries together without changing the API's ordering of assignees.
+  const byAssignee = new Map<string, ScheduleEntry[]>();
+  for (const entry of entries) {
+    const group = byAssignee.get(entry.membership_id) ?? [];
+    group.push(entry);
+    byAssignee.set(entry.membership_id, group);
+  }
+  return (
+    <section
+      aria-label="Scheduled tasks by assignee"
+      className="border-t border-line divide-y divide-line"
+    >
+      <div className="timeline-row py-3 text-[13px] font-medium text-muted">
+        <span className="max-md:hidden">Assignee</span>
+        <span className="md:hidden">Tasks by assignee · local time</span>
+        <span className="max-md:hidden">Task and local time</span>
+        <span className="hidden md:flex justify-between gap-2 text-xs">
+          <span>{tick.format(start)}</span>
+          <span>{tick.format(end)}</span>
+        </span>
+      </div>
+      {Array.from(byAssignee.values())
+        .flat()
+        .map((entry) => {
+          const from = Date.parse(entry.start_at),
+            to = Date.parse(entry.end_at);
+          const times = range.formatRange(from, to);
+          return (
+            <div className="timeline-row py-3.5" key={entry.id}>
+              <span className="inline-flex items-center gap-2.5 text-[13px]">
+                <Avatar name={entry.assignee_name} />
+                {entry.assignee_name}
+              </span>
+              <div className="space-y-1 max-md:pl-[42px]">
+                <p className="font-medium">{entry.task_title}</p>
+                <p className="text-[13px] text-muted">{times}</p>
+                {entry.lateness_hours > 0 && (
+                  <p className="text-xs text-danger font-medium">
+                    {entry.lateness_hours}h late
+                  </p>
+                )}
+              </div>
+              <div
+                className="hidden md:block relative h-5 rounded bg-ice"
+                aria-hidden="true"
+                title={times}
+              >
+                <span
+                  className="absolute h-full min-w-px rounded bg-accent"
+                  style={{
+                    left: `${((from - start) / duration) * 100}%`,
+                    width: `${((to - from) / duration) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+    </section>
   );
 }

@@ -1,3 +1,19 @@
+import {
+  ArrowLeft,
+  CalendarDays,
+  Circle,
+  CircleCheck,
+  CircleDot,
+  CircleDashed,
+  Clock3,
+  Columns3,
+  History,
+  ListTree,
+  Plus,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
+import { Panel } from "../../components/ui/Panel";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,22 +59,23 @@ interface ActivityItem {
   id: string;
   action: string;
   entity_type: string;
+  entity_id: string;
   details: Record<string, unknown>;
   created_at: string;
 }
 
 const COLUMNS: { key: TaskStatus; label: string }[] = [
-  { key: "todo", label: "To Do" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "in_review", label: "In Review" },
+  { key: "todo", label: "To do" },
+  { key: "in_progress", label: "In progress" },
+  { key: "in_review", label: "In review" },
   { key: "done", label: "Done" },
 ];
 
-const PRIORITY_STYLES: Record<TaskPriority, string> = {
-  low: "bg-slate-100 text-slate-700",
-  medium: "bg-sky-50 text-sky-700",
-  high: "bg-amber-50 text-amber-800",
-  urgent: "bg-red-50 text-red-700",
+const STATUS_ICONS = {
+  todo: Circle,
+  in_progress: CircleDot,
+  in_review: CircleDashed,
+  done: CircleCheck,
 };
 
 export function ProjectDetailPage() {
@@ -74,16 +91,6 @@ export function ProjectDetailPage() {
   const [depId, setDepId] = useState("");
   const [assignMemberId, setAssignMemberId] = useState("");
   const [taskSkillsInput, setTaskSkillsInput] = useState("");
-  const [recommendations, setRecommendations] = useState<
-    {
-      id: string;
-      membership_id: string;
-      full_name: string;
-      total_score: number;
-      explanation: string;
-      warnings: string[];
-    }[]
-  >([]);
   const [showAiModal, setShowAiModal] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -166,7 +173,9 @@ export function ProjectDetailPage() {
       }),
     onSuccess: (updated) => {
       setActionError(null);
-      if (selectedTask?.id === updated.id) setSelectedTask(updated);
+      setSelectedTask((current) =>
+        current?.id === updated.id ? updated : current,
+      );
       refreshAll();
     },
     onError: (err) => {
@@ -188,7 +197,9 @@ export function ProjectDetailPage() {
     onSuccess: (updated) => {
       setDepId("");
       setActionError(null);
-      setSelectedTask(updated);
+      setSelectedTask((current) =>
+        current?.id === updated.id ? updated : current,
+      );
       refreshAll();
     },
     onError: (err) => {
@@ -210,7 +221,9 @@ export function ProjectDetailPage() {
     onSuccess: (updated) => {
       setAssignMemberId("");
       setActionError(null);
-      setSelectedTask(updated);
+      setSelectedTask((current) =>
+        current?.id === updated.id ? updated : current,
+      );
       refreshAll();
     },
     onError: (err) => {
@@ -248,10 +261,7 @@ export function ProjectDetailPage() {
         method: "POST",
         body: JSON.stringify({}),
       }),
-    onSuccess: (recs) => {
-      setActionError(null);
-      setRecommendations(recs);
-    },
+    onSuccess: () => setActionError(null),
     onError: (err) =>
       setActionError(
         err instanceof ApiError
@@ -270,9 +280,11 @@ export function ProjectDetailPage() {
         },
       ),
     onSuccess: (updated) => {
-      setRecommendations([]);
+      recommendMutation.reset();
       setActionError(null);
-      setSelectedTask(updated);
+      setSelectedTask((current) =>
+        current?.id === updated.id ? updated : current,
+      );
       refreshAll();
     },
     onError: (err) =>
@@ -288,406 +300,480 @@ export function ProjectDetailPage() {
   }
 
   const tasks = tasksQuery.data?.items ?? [];
+  const recommendations = recommendMutation.data ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link
-            to="/projects"
-            className="text-xs font-medium text-indigo-700 hover:underline"
-          >
-            ← All projects
+    <div className="space-y-5">
+      <header className="page-header">
+        <div className="min-w-0 flex-1 basis-80">
+          <Link to="/projects" className="back-link mb-2">
+            <ArrowLeft size={15} /> All projects
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-            {projectQuery.data?.name ?? "Project"}
-          </h1>
+          <h1>{projectQuery.data?.name ?? "Project"}</h1>
           {projectQuery.data?.description && (
-            <p className="mt-1 text-sm text-slate-600">
-              {projectQuery.data.description}
-            </p>
+            <p>{projectQuery.data.description}</p>
           )}
         </div>
-
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap gap-2">
           <Link
             to={`/projects/${projectId!}/schedule`}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            className="secondary max-sm:px-2.5"
           >
-            Schedule Timeline
+            <CalendarDays size={16} />
+            Schedule timeline
           </Link>
           {canManage && (
             <button
               onClick={() => setShowAiModal(true)}
-              className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-800"
+              className="secondary max-sm:px-2.5"
             >
-              AI Breakdown
+              <ListTree size={16} />
+              AI breakdown
             </button>
           )}
-          <div className="flex gap-2 rounded-lg border border-slate-200 bg-white p-1">
-            <button
-              onClick={() => setTab("board")}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                tab === "board"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Kanban Board
-            </button>
-            <button
-              onClick={() => setTab("activity")}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                tab === "activity"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Activity Log
-            </button>
-          </div>
         </div>
+      </header>
+      <div className="flex gap-6 border-b border-line">
+        {(["board", "activity"] as const).map((view) => (
+          <button
+            key={view}
+            onClick={() => setTab(view)}
+            aria-pressed={tab === view}
+            className="py-3 flex gap-2 items-center font-medium text-muted border-b-2 border-transparent aria-pressed:text-ink aria-pressed:border-accent hover:text-ink"
+          >
+            {view === "board" ? (
+              <>
+                <Columns3 size={16} />
+                Kanban board
+              </>
+            ) : (
+              <>
+                <History size={16} />
+                Activity log
+              </>
+            )}
+          </button>
+        ))}
       </div>
-
-      {actionError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          {actionError}
-        </div>
+      {projectQuery.isError && (
+        <p role="alert" className="notice error">
+          Could not open this project. Check your access or return to the
+          project list.
+        </p>
       )}
-
+      {actionError && !selectedTask && (
+        <p role="alert" className="notice error">
+          {actionError}
+        </p>
+      )}
       {tab === "board" ? (
         <>
           {canManage && (
             <form
               onSubmit={handleCreateTask}
-              className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4"
+              className="grid grid-cols-[minmax(0,1fr)_5rem_auto] sm:grid-cols-[minmax(0,1fr)_8rem_6rem_auto] gap-2 sm:gap-3"
             >
               <input
-                type="text"
                 required
                 minLength={2}
+                aria-label="New task title"
                 placeholder="New task title…"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="flex-1 min-w-56 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="max-sm:col-span-3"
               />
               <select
                 value={newPriority}
+                aria-label="Priority"
                 onChange={(e) => setNewPriority(e.target.value as TaskPriority)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
+                {["low", "medium", "high", "urgent"].map((priority) => (
+                  <option key={priority} value={priority}>
+                    {priority[0].toUpperCase() + priority.slice(1)}
+                  </option>
+                ))}
               </select>
-              <input
-                type="number"
-                min="0.5"
-                step="0.5"
-                value={newHours}
-                onChange={(e) => setNewHours(e.target.value)}
-                aria-label="Estimated hours"
-                className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <label className="relative">
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={newHours}
+                  onChange={(e) => setNewHours(e.target.value)}
+                  aria-label="Estimated hours"
+                  className="w-full pr-6 font-normal"
+                />
+                <span className="absolute top-1/2 -translate-y-1/2 right-2 text-muted pointer-events-none">
+                  h
+                </span>
+              </label>
               <button
                 type="submit"
                 disabled={createTaskMutation.isPending}
-                className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+                className="primary max-sm:px-3"
               >
+                <Plus size={16} />
                 Add task
               </button>
             </form>
           )}
-
           {tasksQuery.isLoading ? (
-            <p className="text-sm text-slate-500">Loading tasks…</p>
+            <p role="status" className="text-muted">
+              Loading tasks…
+            </p>
+          ) : tasksQuery.isError ? (
+            <p role="alert" className="notice error">
+              Could not load tasks.{" "}
+              <button
+                className="text-link"
+                onClick={() => void tasksQuery.refetch()}
+              >
+                Try again
+              </button>
+            </p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {COLUMNS.map((col) => {
-                const colTasks = tasks.filter((t) => t.status === col.key);
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-6 items-start">
+              {COLUMNS.map(({ key, label }) => {
+                const colTasks = tasks.filter((t) => t.status === key);
+                const StatusIcon = STATUS_ICONS[key];
                 return (
-                  <section
-                    key={col.key}
-                    className="rounded-xl border border-slate-200 bg-slate-100/70 p-3 space-y-3 min-h-64"
-                  >
-                    <header className="flex items-center justify-between px-1">
-                      <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                        {col.label}
-                      </h2>
-                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600">
+                  <section key={key} className="min-w-0 space-y-2.5">
+                    <header className="flex items-center gap-2 py-1.5">
+                      <StatusIcon
+                        size={16}
+                        className={
+                          key === "in_progress" ? "text-accent" : "text-muted"
+                        }
+                      />
+                      <h2 className="text-sm tracking-normal">{label}</h2>
+                      <span className="text-muted text-[13px]">
                         {colTasks.length}
                       </span>
                     </header>
-
-                    {colTasks.map((task) => (
-                      <div
-                        key={task.id}
-                        className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
+                    {!colTasks.length && (
+                      <p className="rounded-lg bg-ice/70 py-5 text-center text-[13px] text-muted">
+                        No tasks
+                      </p>
+                    )}
+                    {colTasks.map((task) => {
+                      return (
+                        <article
+                          key={task.id}
+                          className="relative rounded-lg border border-line hover:border-accent focus-within:border-accent p-3.5 space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                            <span
+                              className={`flex items-center gap-1.5 capitalize font-medium ${task.priority === "urgent" ? "text-danger" : task.priority === "high" ? "text-ink font-semibold" : ""}`}
+                            >
+                              {task.priority === "urgent" && (
+                                <TriangleAlert size={14} />
+                              )}
+                              {task.priority}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock3 size={13} />
+                              {task.estimated_hours}h
+                            </span>
+                          </div>
                           <button
+                            className="block text-left font-medium after:absolute after:inset-0 after:rounded-lg"
                             onClick={() => {
-                              setRecommendations([]);
                               setTaskSkillsInput("");
+                              setAssignMemberId("");
+                              setDepId("");
+                              setActionError(null);
+                              recommendMutation.reset();
+                              saveTaskSkillsMutation.reset();
                               setSelectedTask(task);
                             }}
-                            className="text-left text-sm font-medium text-slate-900 hover:text-indigo-700"
                           >
                             {task.title}
                           </button>
-                          <span
-                            className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium capitalize ${PRIORITY_STYLES[task.priority]}`}
-                          >
-                            {task.priority}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs text-slate-500">
-                          <span>{task.estimated_hours}h</span>
-                          <span>
-                            {task.assignees.length > 0
-                              ? task.assignees
-                                  .map((a) => a.full_name)
-                                  .join(", ")
-                              : "Unassigned"}
-                          </span>
-                        </div>
-
-                        <select
-                          aria-label={`Status for ${task.title}`}
-                          value={task.status}
-                          onChange={(e) =>
-                            updateStatusMutation.mutate({
-                              taskId: task.id,
-                              status: e.target.value as TaskStatus,
-                            })
-                          }
-                          className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700"
-                        >
-                          {COLUMNS.map((opt) => (
-                            <option key={opt.key} value={opt.key}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ))}
+                          <div className="flex gap-2 items-center justify-between">
+                            <span className="text-xs text-muted">
+                              {task.assignees
+                                .map((a) => a.full_name)
+                                .join(", ") || "Unassigned"}
+                            </span>
+                            <select
+                              aria-label={`Status for ${task.title}`}
+                              value={task.status}
+                              disabled={
+                                updateStatusMutation.isPending &&
+                                updateStatusMutation.variables.taskId ===
+                                  task.id
+                              }
+                              onChange={(e) =>
+                                updateStatusMutation.mutate({
+                                  taskId: task.id,
+                                  status: e.target.value as TaskStatus,
+                                })
+                              }
+                              className="relative z-10 min-h-8 max-sm:min-h-10 shrink-0 w-[104px] px-1.5 py-1 bg-ice border-transparent rounded-md text-xs font-medium"
+                            >
+                              {COLUMNS.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </section>
                 );
               })}
             </div>
           )}
         </>
+      ) : activityQuery.isLoading ? (
+        <p className="text-muted">Loading activity…</p>
+      ) : activityQuery.isError ? (
+        <p role="alert" className="notice error">
+          Could not load activity.
+        </p>
+      ) : !activityQuery.data?.length ? (
+        <p className="text-muted">No activity yet.</p>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-200">
-          {activityQuery.isLoading ? (
-            <p className="p-6 text-sm text-slate-500">Loading activity…</p>
-          ) : activityQuery.data?.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">No activity yet.</p>
-          ) : (
-            activityQuery.data?.map((item) => (
-              <div
+        <ol className="divide-y divide-line">
+          {activityQuery.data.map((item) => {
+            const task = tasks.find((t) => t.id === item.entity_id);
+            const member = membersQuery.data?.find(
+              (m) => m.membership_id === item.details.membership_id,
+            );
+            const subject =
+              task?.title ?? item.details.title ?? item.details.name;
+            const description = [
+              subject,
+              member?.full_name,
+              item.details.status,
+              item.details.version && `Version ${item.details.version}`,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <li
                 key={item.id}
-                className="px-5 py-3.5 flex items-center justify-between text-sm"
+                className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-5 justify-between py-3.5"
               >
-                <div>
-                  <span className="font-medium text-slate-900">
-                    {item.action}
-                  </span>{" "}
-                  <span className="text-slate-500">
-                    ({JSON.stringify(item.details)})
-                  </span>
-                </div>
-                <time className="text-xs text-slate-400">
+                <details className="min-w-0">
+                  <summary className="cursor-pointer text-muted">
+                    <span className="text-ink font-medium first-letter:uppercase inline-block">
+                      {item.action.replace(/[._]/g, " ")}
+                    </span>
+                    {description && <span> · {description}</span>}
+                  </summary>
+                  <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-muted text-xs p-3 mt-2 bg-ice rounded-md">
+                    {JSON.stringify(item.details, null, 2)}
+                  </pre>
+                </details>
+                <time
+                  className="text-xs text-muted shrink-0 pt-0.5"
+                  dateTime={item.created_at}
+                >
                   {new Date(item.created_at).toLocaleString()}
                 </time>
-              </div>
-            ))
-          )}
-        </div>
+              </li>
+            );
+          })}
+        </ol>
       )}
-
       {selectedTask && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 space-y-5 shadow-lg">
-            <div className="flex items-start justify-between gap-4">
+        <Panel
+          title={selectedTask.title}
+          side="right"
+          onClose={() => setSelectedTask(null)}
+          description={`${selectedTask.estimated_hours}h estimate · ${selectedTask.priority} priority`}
+        >
+          {selectedTask.description && (
+            <p className="whitespace-pre-line">{selectedTask.description}</p>
+          )}
+          {actionError && (
+            <p role="alert" className="notice error">
+              {actionError}
+            </p>
+          )}
+          <section className="space-y-3">
+            <h3>Assignees</h3>
+            <p className="text-muted">
+              {selectedTask.assignees.map((a) => a.full_name).join(", ") ||
+                "No assignees yet."}
+            </p>
+            {canManage && (
+              <div className="flex gap-2">
+                <select
+                  className="flex-1"
+                  aria-label="Member to assign"
+                  value={assignMemberId}
+                  onChange={(e) => setAssignMemberId(e.target.value)}
+                >
+                  <option value="">Select member…</option>
+                  {membersQuery.data?.map((m) => (
+                    <option key={m.membership_id} value={m.membership_id}>
+                      {m.full_name} ({m.role})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="primary"
+                  disabled={!assignMemberId || assignMutation.isPending}
+                  onClick={() =>
+                    assignMutation.mutate({
+                      taskId: selectedTask.id,
+                      membershipId: assignMemberId,
+                    })
+                  }
+                >
+                  Assign
+                </button>
+              </div>
+            )}
+          </section>
+          {canManage && (
+            <section className="section">
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">
-                  {selectedTask.title}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedTask.estimated_hours}h · Priority:{" "}
-                  {selectedTask.priority}
+                <h3>Required skills</h3>
+                <p className="text-[13px] text-muted mt-1">
+                  Separate skills with commas. Save before comparing candidates.
                 </p>
               </div>
+              <div className="flex gap-2">
+                <input
+                  aria-label="Required skills"
+                  className="flex-1"
+                  placeholder="Python, FastAPI"
+                  value={taskSkillsInput}
+                  onChange={(e) => {
+                    setTaskSkillsInput(e.target.value);
+                    recommendMutation.reset();
+                    saveTaskSkillsMutation.reset();
+                  }}
+                />
+                <button
+                  className="secondary"
+                  disabled={saveTaskSkillsMutation.isPending}
+                  onClick={() =>
+                    saveTaskSkillsMutation.mutate({
+                      taskId: selectedTask.id,
+                      skills: taskSkillsInput
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                >
+                  Save skills
+                </button>
+              </div>
+              {saveTaskSkillsMutation.isSuccess && (
+                <p role="status" className="text-success">
+                  Skills saved.
+                </p>
+              )}
               <button
-                onClick={() => setSelectedTask(null)}
-                className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                className="secondary w-full"
+                disabled={
+                  recommendMutation.isPending ||
+                  saveTaskSkillsMutation.isPending
+                }
+                onClick={() => recommendMutation.mutate(selectedTask.id)}
               >
-                Close
+                <Users size={16} />
+                {recommendMutation.isPending
+                  ? "Comparing candidates…"
+                  : "Smart Allocate"}
               </button>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold uppercase text-slate-500">
-                Assignees
-              </h3>
-              <p className="mt-1 text-sm text-slate-700">
-                {selectedTask.assignees.length > 0
-                  ? selectedTask.assignees.map((a) => a.full_name).join(", ")
-                  : "No assignees yet."}
-              </p>
-              {canManage && (
-                <div className="mt-2 flex gap-2">
-                  <select
-                    value={assignMemberId}
-                    onChange={(e) => setAssignMemberId(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="">Select member to assign…</option>
-                    {membersQuery.data?.map((m) => (
-                      <option key={m.membership_id} value={m.membership_id}>
-                        {m.full_name} ({m.role})
+              {recommendMutation.isSuccess && !recommendations.length && (
+                <p role="status" className="text-muted">
+                  No eligible candidates for this task.
+                </p>
+              )}
+              {recommendations.length > 0 && (
+                <div className="divide-y divide-line">
+                  {recommendations.map((rec) => (
+                    <div key={rec.id} className="py-3 space-y-2 text-[13px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-sm">
+                            {rec.full_name}
+                          </p>
+                          <p className="text-muted">
+                            Score {rec.total_score.toFixed(2)}
+                          </p>
+                        </div>
+                        <button
+                          className="primary"
+                          disabled={acceptRecMutation.isPending}
+                          onClick={() => acceptRecMutation.mutate(rec.id)}
+                        >
+                          Accept
+                        </button>
+                      </div>
+                      <div aria-hidden="true" className="h-1 bg-ice rounded">
+                        <div
+                          className="h-full rounded bg-accent"
+                          style={{ width: `${rec.total_score * 100}%` }}
+                        />
+                      </div>
+                      <p className="text-muted">{rec.explanation}</p>
+                      {rec.warnings.length > 0 && (
+                        <p className="notice warning">
+                          {rec.warnings.join(" ")}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          <section className="section">
+            <h3>Blocked by</h3>
+            <ul className="space-y-1 text-muted">
+              {!selectedTask.predecessor_ids.length ? (
+                <li>No dependencies</li>
+              ) : (
+                selectedTask.predecessor_ids.map((pid) => (
+                  <li key={pid}>
+                    {tasks.find((t) => t.id === pid)?.title ?? pid}
+                  </li>
+                ))
+              )}
+            </ul>
+            {canManage && (
+              <div className="flex gap-2">
+                <select
+                  className="flex-1"
+                  aria-label="Predecessor task"
+                  value={depId}
+                  onChange={(e) => setDepId(e.target.value)}
+                >
+                  <option value="">Select predecessor…</option>
+                  {tasks
+                    .filter((t) => t.id !== selectedTask.id)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
                       </option>
                     ))}
-                  </select>
-                  <button
-                    disabled={!assignMemberId || assignMutation.isPending}
-                    onClick={() =>
-                      assignMutation.mutate({
-                        taskId: selectedTask.id,
-                        membershipId: assignMemberId,
-                      })
-                    }
-                    className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-                  >
-                    Assign
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold uppercase text-slate-500">
-                Required Skills & Smart Allocation
-              </h3>
-              {canManage && (
-                <div className="mt-2 space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      placeholder="python, fastapi"
-                      value={taskSkillsInput}
-                      onChange={(e) => setTaskSkillsInput(e.target.value)}
-                      className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                    />
-                    <button
-                      onClick={() =>
-                        saveTaskSkillsMutation.mutate({
-                          taskId: selectedTask.id,
-                          skills: taskSkillsInput
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
-                    >
-                      Save skills
-                    </button>
-                    <button
-                      onClick={() => recommendMutation.mutate(selectedTask.id)}
-                      disabled={recommendMutation.isPending}
-                      className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white"
-                    >
-                      {recommendMutation.isPending
-                        ? "Scoring…"
-                        : "Smart Allocate"}
-                    </button>
-                  </div>
-                  {recommendations.length > 0 && (
-                    <div className="space-y-2 pt-1">
-                      {recommendations.map((rec) => (
-                        <div
-                          key={rec.id}
-                          className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-slate-900">
-                              {rec.full_name} · Score{" "}
-                              {rec.total_score.toFixed(2)}
-                            </span>
-                            <button
-                              onClick={() => acceptRecMutation.mutate(rec.id)}
-                              className="rounded bg-emerald-700 px-2.5 py-1 text-white font-medium"
-                            >
-                              Accept
-                            </button>
-                          </div>
-                          <p className="text-slate-600">{rec.explanation}</p>
-                          {rec.warnings.length > 0 && (
-                            <p className="text-amber-700">
-                              ⚠ {rec.warnings.join(" ")}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold uppercase text-slate-500">
-                Blocked by (Predecessors)
-              </h3>
-              <ul className="mt-1 space-y-1 text-sm text-slate-700">
-                {selectedTask.predecessor_ids.length === 0 ? (
-                  <li className="text-slate-500">None</li>
-                ) : (
-                  selectedTask.predecessor_ids.map((pid) => {
-                    const pred = tasks.find((t) => t.id === pid);
-                    return <li key={pid}>• {pred?.title ?? pid}</li>;
-                  })
-                )}
-              </ul>
-              {canManage && (
-                <div className="mt-2 flex gap-2">
-                  <select
-                    value={depId}
-                    onChange={(e) => setDepId(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="">Add predecessor task…</option>
-                    {tasks
-                      .filter((t) => t.id !== selectedTask.id)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.title}
-                        </option>
-                      ))}
-                  </select>
-                  <button
-                    disabled={!depId || addDependencyMutation.isPending}
-                    onClick={() =>
-                      addDependencyMutation.mutate({
-                        taskId: selectedTask.id,
-                        predecessorId: depId,
-                      })
-                    }
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+                </select>
+                <button
+                  className="secondary"
+                  disabled={!depId || addDependencyMutation.isPending}
+                  onClick={() =>
+                    addDependencyMutation.mutate({
+                      taskId: selectedTask.id,
+                      predecessorId: depId,
+                    })
+                  }
+                >
+                  Add
+                </button>
+              </div>
+            )}
+          </section>
+        </Panel>
       )}
       {showAiModal && activeOrg && projectId && (
         <AiDecomposeModal

@@ -1,1 +1,175 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
+  --color-ink: #1c2a5a;
+  --color-accent: #6b8cff;
+  --color-tint: #c9d7ff;
+  --color-ice: #f2f6ff;
+  --color-surface: #fff;
+  --color-muted: color-mix(in srgb, var(--color-ink) 74%, white);
+  --color-line: color-mix(in srgb, var(--color-ink) 14%, white);
+  --color-control: color-mix(in srgb, var(--color-ink) 52%, white);
+  --color-danger: var(--color-red-800);
+  --color-success: var(--color-emerald-800);
+  --color-warning: var(--color-amber-900);
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-ink text-sm antialiased;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    @apply text-2xl sm:text-[28px] leading-tight font-semibold tracking-[-0.035em];
+  }
+  h2 {
+    @apply text-lg font-semibold tracking-[-0.02em] leading-snug;
+  }
+  h3 {
+    @apply text-[15px] font-semibold leading-snug;
+  }
+  label {
+    @apply block text-[13px] font-medium;
+  }
+  input,
+  textarea,
+  select {
+    @apply bg-surface text-ink font-normal rounded-lg border border-control min-h-10 px-3 py-2 text-sm min-w-0 max-w-full;
+    transition: border-color 120ms ease;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-muted;
+  }
+  textarea {
+    @apply block resize-y;
+  }
+  :is(input, textarea, select):hover {
+    @apply border-muted;
+  }
+  input:focus,
+  textarea:focus,
+  select:focus {
+    @apply border-accent;
+  }
+  :focus-visible {
+    @apply outline-2 outline-accent outline-offset-2;
+  }
+  :is(a, button, select):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+  a,
+  button {
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+  .lucide {
+    flex-shrink: 0;
+    stroke-width: 1.75;
+  }
+  @media (max-width: 639px) {
+    input,
+    textarea,
+    select {
+      @apply text-base min-h-11;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+@layer components {
+  .primary,
+  .secondary,
+  .quiet {
+    @apply inline-flex shrink-0 items-center justify-center gap-2 min-h-10 rounded-lg border px-4 py-2 text-sm font-medium leading-5 max-sm:min-h-11;
+  }
+  .primary {
+    @apply bg-ink text-white border-ink enabled:hover:bg-ink/90;
+  }
+  .secondary {
+    @apply bg-white border-ink/25 hover:bg-ice hover:border-ink/40;
+  }
+  .quiet {
+    @apply border-transparent px-2 text-muted hover:text-ink hover:bg-ice;
+  }
+  .icon-button {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-ice;
+  }
+  .text-link {
+    @apply text-ink font-medium underline decoration-accent underline-offset-4 hover:decoration-ink;
+  }
+  .back-link {
+    @apply inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink hover:underline;
+  }
+  .page {
+    @apply space-y-6 sm:space-y-8;
+  }
+  .page-header {
+    @apply flex items-center justify-between gap-4 flex-wrap;
+  }
+  .page-header p {
+    @apply mt-1.5 text-muted;
+  }
+  .notice {
+    @apply rounded-lg border px-3 py-2.5 text-sm;
+  }
+  .error {
+    @apply border-red-200 bg-red-50 text-danger;
+  }
+  .success {
+    @apply border-emerald-200 bg-emerald-50 text-success;
+  }
+  .warning {
+    @apply border-amber-200 bg-amber-50 text-warning;
+  }
+  .form-strip {
+    @apply flex flex-wrap items-end gap-3;
+  }
+  .form-strip label {
+    @apply min-w-0;
+  }
+  .form-strip :is(input, select) {
+    @apply block w-full mt-1.5 font-normal;
+  }
+  .data-label {
+    @apply text-[13px] font-medium text-muted;
+  }
+  .tag {
+    @apply inline-flex items-center rounded-md bg-ice px-2 py-1 text-xs font-medium;
+  }
+  .section {
+    @apply space-y-4 border-t border-line pt-6;
+  }
+  .project-row {
+    @apply items-center gap-x-4 gap-y-3 md:gap-x-6 md:px-3;
+    grid-template-columns: auto 1fr 20px;
+    @media (width >= 48rem) {
+      grid-template-columns: minmax(0, 1fr) 140px 116px 20px;
+    }
+  }
+  .settings-group {
+    @apply grid gap-4 border-t border-line pt-6 items-start xl:grid-cols-[1fr_2fr] xl:gap-12;
+  }
+  .timeline-row {
+    @apply grid gap-2 md:gap-4 md:items-center md:grid-cols-[1.1fr_2fr_2fr] xl:grid-cols-[1fr_1.8fr_3fr];
+  }
+}

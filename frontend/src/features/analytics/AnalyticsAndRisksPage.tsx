@@ -111,69 +111,152 @@ export function AnalyticsAndRisksPage() {
 
   const a = analyticsQ.data;
 
+  const metrics = [
+    ["Open risks", a?.open_risk_alerts, "All projects"],
+    [
+      "Acceptance rate",
+      a?.recommendation_acceptance_rate != null
+        ? `${Math.round(a.recommendation_acceptance_rate * 100)}%`
+        : null,
+      a ? `${a.total_recommendation_decisions} assignment decisions` : "",
+    ],
+    [
+      "Mean estimate error",
+      a?.mean_estimate_error_pct != null
+        ? `${a.mean_estimate_error_pct}%`
+        : null,
+      a ? `${a.completed_tasks_with_actuals} completed tasks` : "",
+    ],
+    [
+      "API latency (p95)",
+      a ? `${a.api_p95_latency_ms} ms` : null,
+      "Last 1,000 requests",
+    ],
+  ];
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          Analytics & Risk Alerts
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          System-level delivery metrics and deadline risks (no individual
-          developer rankings).
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>Analytics & risks</h1>
+          <p>{activeOrg?.name}</p>
+        </div>
+      </header>
+      {analyticsQ.isError ? (
+        <p role="alert" className="notice error">
+          Organisation metrics unavailable.{" "}
+          <button
+            className="text-link"
+            onClick={() => void analyticsQ.refetch()}
+          >
+            Try again
+          </button>
         </p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">
-            Recommendation Acceptance
-          </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">
-            {a?.recommendation_acceptance_rate != null
-              ? `${Math.round(a.recommendation_acceptance_rate * 100)}%`
-              : "—"}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {a?.total_recommendation_decisions ?? 0} total decisions
-          </p>
+      ) : (
+        <dl
+          aria-label="Organisation metrics"
+          className="grid grid-cols-2 md:grid-cols-4 border-y border-line py-5 gap-y-5"
+        >
+          {metrics.map(([label, value, detail]) => (
+            <div
+              key={label}
+              className="px-3 sm:px-4 xl:px-6 border-line md:border-l first:border-0 max-md:even:border-l first:pl-0 max-md:odd:pl-0"
+            >
+              <dt className="data-label">{label}</dt>
+              <dd className="font-semibold text-[26px] tracking-tight my-1">
+                {value ?? "—"}
+              </dd>
+              <dd className="text-xs text-muted">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2>Project risk alerts</h2>
+          {activePid && (
+            <div className="flex gap-2 min-w-0 max-sm:w-full">
+              <select
+                aria-label="Project"
+                className="max-w-72 max-sm:flex-1"
+                value={activePid}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+              >
+                {projectsQ.data?.items.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              {canManage && (
+                <button
+                  className="primary"
+                  disabled={evaluateMut.isPending}
+                  onClick={() => evaluateMut.mutate()}
+                >
+                  {evaluateMut.isPending ? "Scanning…" : "Scan risks"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">
-            Mean Estimate Error
+        {(evaluateMut.isError || ackMut.isError) && (
+          <p role="alert" className="notice error">
+            Unable to update risks. Please try again.
           </p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">
-            {a?.mean_estimate_error_pct != null
-              ? `${a.mean_estimate_error_pct}%`
-              : "—"}
+        )}
+        {projectsQ.isError || risksQ.isError ? (
+          <p role="alert" className="notice error">
+            Could not load project risks.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {a?.completed_tasks_with_actuals ?? 0} completed tasks
+        ) : projectsQ.isLoading || risksQ.isLoading ? (
+          <p role="status" className="text-muted">
+            Loading risks…
           </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">API P95 Latency</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">
-            {a ? `${a.api_p95_latency_ms} ms` : "—"}
+        ) : !activePid ? (
+          <p className="text-muted">No projects to review yet.</p>
+        ) : !risksQ.data?.length ? (
+          <p role="status" className="text-muted">
+            No risk alerts for this project.
           </p>
-          <p className="mt-1 text-xs text-slate-500">Rolling 1,000 requests</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">Open Risk Alerts</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">
-            {a?.open_risk_alerts ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Across organisation</p>
-        </div>
-      </div>
-
+        ) : (
+          <ul className="divide-y divide-line">
+            {risksQ.data.map((r) => (
+              <li
+                key={r.id}
+                className="py-3 flex items-center justify-between gap-3 flex-wrap"
+              >
+                <div className="flex items-start gap-3 basis-80 grow">
+                  <span
+                    className={`shrink-0 px-2 py-1 text-xs font-medium capitalize rounded-md ${r.severity === "critical" ? "text-danger bg-red-50" : "text-warning bg-amber-50"}`}
+                  >
+                    {r.severity}
+                  </span>
+                  <p className="pt-0.5">{r.message}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-[13px] text-muted capitalize">
+                    {r.status}
+                  </span>
+                  {canManage && r.status === "open" && (
+                    <button
+                      className="text-link py-2"
+                      disabled={ackMut.isPending}
+                      onClick={() => ackMut.mutate(r.id)}
+                    >
+                      Acknowledge
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       {showOperations && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="font-medium text-slate-900">Background jobs</h2>
+        <section className="section">
+          <h2>Background jobs</h2>
           {ops ? (
-            <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <dl className="grid gap-4 grid-cols-2 md:grid-cols-5">
               {[
                 ["Pending", ops.pending],
                 [
@@ -184,18 +267,17 @@ export function AnalyticsAndRisksPage() {
                 ["Failed in 24h", failures],
                 ["AI tokens in 24h", ops.tokens_24h.toLocaleString()],
               ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-xs font-medium text-slate-500">
-                    {label}
-                  </dt>
-                  <dd className="mt-1 text-xl font-semibold text-slate-900">
-                    {value}
-                  </dd>
+                <div
+                  key={label}
+                  className="flex flex-col justify-between gap-1"
+                >
+                  <dt className="text-[13px] text-muted">{label}</dt>
+                  <dd className="text-lg font-medium">{value}</dd>
                 </div>
               ))}
             </dl>
           ) : (
-            <p className="text-sm text-slate-500">
+            <p className="text-muted">
               {operations.isError
                 ? "Job metrics unavailable."
                 : "Loading job metrics…"}
@@ -203,68 +285,6 @@ export function AnalyticsAndRisksPage() {
           )}
         </section>
       )}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-medium text-slate-900">Project Risk Alerts</h2>
-          <div className="flex items-center gap-2">
-            <select
-              value={activePid}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            >
-              {projectsQ.data?.items.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            {canManage && activePid && (
-              <button
-                onClick={() => evaluateMut.mutate()}
-                disabled={evaluateMut.isPending}
-                className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
-              >
-                {evaluateMut.isPending ? "Scanning…" : "Scan risks"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {risksQ.data?.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No risk alerts for this project.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-200 text-sm">
-            {risksQ.data?.map((r) => (
-              <div
-                key={r.id}
-                className="py-3 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <span className="mr-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 uppercase">
-                    {r.severity}
-                  </span>
-                  <span className="text-slate-900">{r.message}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 capitalize">
-                    {r.status}
-                  </span>
-                  {canManage && r.status === "open" && (
-                    <button
-                      onClick={() => ackMut.mutate(r.id)}
-                      className="text-xs text-indigo-700 hover:underline"
-                    >
-                      Acknowledge
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

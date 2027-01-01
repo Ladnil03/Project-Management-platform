@@ -1,124 +1,99 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="798" viewBox="0 0 1080 798" role="img" aria-labelledby="title description">
-  <title id="title">Project Management Platform system design</title>
-  <desc id="description">The React client connects to FastAPI over HTTP and server-sent events. FastAPI stores jobs in Neon with a transactional outbox. A relay publishes to Upstash Redis. Celery workers handle AI drafting with Groq, scheduling with OR-Tools, and GitHub webhook processing.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="2198" height="1670" viewBox="0 0 2198 1670" role="img" aria-labelledby="title description">
+  <title id="title">Project management platform system design</title>
+  <desc id="description">React reaches FastAPI through Caddy, optionally behind a CDN. FastAPI uses Neon PostgreSQL, Upstash Redis, server-sent events and the GitHub API. A relay publishes committed outbox jobs to Redis. Three Celery queues handle Groq drafts, OR-Tools scheduling and verified GitHub events. Workers persist results in Neon. The API and workers emit operational logs.</desc>
   <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="16" refX="8" refY="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1.5 1.5 8 8 1.5 14.5" fill="none" stroke="#9e9e9e" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
     <style>
-      text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #152d46 }
-      .title { font-size: 26px; font-weight: 700 }
-      .body { font-size: 20px; fill: #455d73 }
-      .label { font-size: 19px; font-weight: 600; fill: #405970 }
-      .job-label { font-size: 19px; font-weight: 600; fill: #6240ad }
-      .card { fill: #fff; stroke: #c6d5e2; stroke-width: 1.6 }
-      .feature { font-size: 22px; font-weight: 600; fill: #fff }
-      .detail { font-size: 19px; fill: #c2d8eb }
-      .icon { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
-      .line { fill: none; stroke: #536f87; stroke-width: 2.8; marker-end: url(#arrow) }
-      .job { fill: none; stroke: #7954c4; stroke-width: 2.8; marker-end: url(#purple) }
+      text { font: 600 28px 'Segoe UI', Arial, sans-serif; fill: #80c2ff; stroke: none; text-anchor: middle; dominant-baseline: central; }
     </style>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10">
-      <path d="M0 0 10 5 0 10Z" fill="#536f87"/>
-    </marker>
-    <marker id="purple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10">
-      <path d="M0 0 10 5 0 10Z" fill="#7954c4"/>
-    </marker>
   </defs>
-  <rect width="1080" height="798" rx="24" fill="#f3f7fb"/>
-
-  <!-- Browser and external integration -->
-  <g transform="translate(38 34)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#e2f1ff"/>
-    <g class="icon" stroke="#1864a3" transform="translate(52 53)">
-      <rect x="-18" y="-14" width="36" height="28" rx="4"/>
-      <path d="M-18-5H18M-11-10h1m5 0h1M-10 2h7m5 0h8M-10 8h7"/>
-    </g>
-    <text class="title" x="102" y="46">React web app</text>
-    <text class="body" x="102" y="76">Task board, reviews and plans</text>
+  <rect width="2198" height="1670" fill="#202020"/>
+  <g fill="none" stroke="#9e9e9e" stroke-width="2" marker-end="url(#arrow)">
+    <!-- Browser, proxy and API -->
+    <path d="M1447 136V200"/>
+    <path d="M1447 336V400"/>
+    <path d="M1304 536V562Q1304 576 1290 576H30Q16 576 16 590V1098Q16 1112 30 1112H547Q561 1112 561 1126V1296"/>
+    <path d="M1399 536V602Q1399 616 1385 616H1018Q1004 616 1004 630V644"/>
+    <path d="M1495 536V640"/>
+    <path d="M1591 536V562Q1591 576 1605 576H1711Q1725 576 1725 590V1296"/>
+    <path d="M1686 476H2025Q2039 476 2039 490V1296"/>
+    <!-- Redis queues -->
+    <path d="M983 790V857Q983 871 969 871H626Q612 871 612 885V895"/>
+    <path d="M1024 790V895"/>
+    <path d="M1066 785V817Q1066 831 1080 831H1477Q1491 831 1491 845V895"/>
+    <!-- AI, scheduling and integration dependencies -->
+    <path d="M543 1031V1057Q543 1071 529 1071H279Q265 1071 265 1085V1296"/>
+    <path d="M612 1031V1296"/>
+    <path d="M680 1031V1177Q680 1191 694 1191H1437Q1451 1191 1451 1205V1296"/>
+    <path d="M928 1031V1217Q928 1231 914 1231H677Q663 1231 663 1245V1296"/>
+    <path d="M1024 1031V1296"/>
+    <path d="M1121 1031V1137Q1121 1151 1135 1151H1529Q1543 1151 1543 1165V1296"/>
+    <path d="M1394 1031V1257Q1394 1271 1380 1271H725Q713 1271 713 1283V1296"/>
+    <path d="M1491 1031V1097Q1491 1111 1505 1111H1620Q1634 1111 1634 1125V1296"/>
+    <!-- The relay reads committed jobs from Neon and publishes them to Redis. -->
+    <path d="M637 1454V1518"/>
+    <path d="M499 1534V1508Q499 1494 485 1494H72Q58 1494 58 1480V845Q58 831 72 831H927Q941 831 941 817V799"/>
   </g>
-  <g transform="translate(612 34)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#e8eef6"/>
-    <g class="icon" stroke="#334c68" transform="translate(52 53)">
-      <circle cx="-10" cy="-13" r="4"/><circle cx="-10" cy="13" r="4"/><circle cx="12" cy="-9" r="4"/>
-      <path d="M-10-9V9M12-5v2c0 9-22 1-22 12"/>
+  <g fill="#0e293f" stroke="#2c3d4b" stroke-width="2">
+    <g>
+      <rect x="1279" y="16" width="337" height="120" rx="32"/>
+      <text x="1447.5" y="76">React Frontend</text>
     </g>
-    <text class="title" x="102" y="46">GitHub App</text>
-    <text class="body" x="102" y="76">Issues and pull requests</text>
-  </g>
-  <path class="line" marker-start="url(#arrow)" d="M90 146V204"/>
-  <text class="label" x="110" y="181">HTTPS and SSE via reverse proxy</text>
-  <path class="line" marker-start="url(#arrow)" d="M664 146V204"/>
-  <text class="label" x="684" y="181">API calls and signed webhooks</text>
-
-  <!-- In-process application modules -->
-  <g transform="translate(38 210)">
-    <rect width="1004" height="158" rx="17" fill="#122e4a"/>
-    <path fill="#58dac4" d="M37 17 23 39h11l-3 14 18-24H37l5-12Z"/>
-    <text x="61" y="44" style="font-size:27px;font-weight:700;fill:white">FastAPI</text>
-    <text x="973" y="42" text-anchor="end" class="detail">Python · Modular monolith</text>
-    <path d="M28 63H976M345 81v54M665 81v54" stroke="#395470" stroke-width="1.5"/>
-    <text class="feature" x="30" y="100">Project access</text>
-    <text class="detail" x="30" y="129">Roles and tenant checks</text>
-    <text class="feature" x="374" y="100">Task allocation</text>
-    <text class="detail" x="374" y="129">Weighted recommendations</text>
-    <text class="feature" x="694" y="100">Operations</text>
-    <text class="detail" x="694" y="129">Job status and metrics</text>
-  </g>
-  <path class="line" marker-start="url(#arrow)" d="M90 374V432"/>
-  <text class="label" x="110" y="410">Read and write project data</text>
-  <path class="line" marker-start="url(#arrow)" d="M664 374V432"/>
-  <text class="job-label" x="684" y="410">Rate limits and live updates</text>
-
-  <!-- Managed data services -->
-  <g transform="translate(38 438)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#d9f6ee"/>
-    <g class="icon" stroke="#007862" transform="translate(52 53)">
-      <ellipse cy="-11" rx="16" ry="6"/>
-      <path d="M-16-11v22a16 6 0 0 0 32 0v-22M-16 0a16 6 0 0 0 32 0"/>
+    <g>
+      <rect x="1207" y="216" width="481" height="120" rx="32"/>
+      <text x="1447.5" y="276">CDN (optional) and Reverse Proxy</text>
     </g>
-    <text class="title" x="102" y="46">Neon PostgreSQL</text>
-    <text class="body" x="102" y="76">Row-level security · pgvector</text>
-  </g>
-  <g transform="translate(612 438)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#d9f6ee"/>
-    <g class="icon" stroke="#007862" transform="translate(52 53)">
-      <path d="M0-17 18-8 0 1-18-8Z M-18 0 0 9 18 0M-18 8 0 17 18 8"/>
+    <g>
+      <rect x="1208" y="416" width="478" height="120" rx="32"/>
+      <text x="1447" y="476">FastAPI Modular Monolith</text>
     </g>
-    <text class="title" x="102" y="46">Upstash Redis</text>
-    <text class="body" x="102" y="76">Auth rate limits · Celery broker</text>
-  </g>
-
-  <path class="job" d="M468 491H606"/>
-  <text class="job-label" text-anchor="middle" x="540" y="479">Outbox</text>
-  <text class="job-label" text-anchor="middle" x="540" y="516">relay</text>
-  <path class="job" marker-start="url(#purple)" d="M90 550V652"/>
-  <text class="job-label" x="110" y="593">Read inputs</text>
-  <text class="job-label" x="110" y="621">Save results</text>
-  <path class="job" d="M827 544V589Q827 601 815 601H400Q388 601 388 613V652"/>
-  <text class="job-label" text-anchor="middle" x="608" y="586">Deliver job and organization IDs</text>
-  <g transform="translate(38 658)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#efe8ff"/>
-    <g class="icon" stroke="#6841b8" transform="translate(52 53)">
-      <rect x="-15" y="-16" width="30" height="32" rx="4"/>
-      <path d="m-9-7 2.5 3L-2-10M3-7h6M-9 2H9M-9 9H4"/>
+    <g>
+      <path d="M900 680v87a104 24 0 0 0 208 0v-87Z"/>
+      <ellipse cx="1004" cy="680" rx="104" ry="24"/>
+      <text x="1004" y="743.5">Upstash Redis</text>
     </g>
-    <text class="title" x="102" y="46">Celery workers</text>
-    <text class="body" x="102" y="76">AI · OR-Tools · GitHub sync</text>
-  </g>
-  <path class="job" d="M468 701H606"/>
-  <path class="job" d="M612 721H474"/>
-  <text class="job-label" text-anchor="middle" x="540" y="688">AI prompt</text>
-  <text class="job-label" text-anchor="middle" x="540" y="749">JSON</text>
-  <g transform="translate(612 658)">
-    <rect class="card" width="430" height="106" rx="16"/>
-    <rect x="22" y="23" width="60" height="60" rx="15" fill="#efe8ff"/>
-    <g class="icon" stroke="#6841b8" transform="translate(52 53)">
-      <path d="M-4-16Q-2-3 11 0Q-2 3-4 16Q-6 3-19 0Q-6-3-4-16Z M12-18v10m-5-5h10M13 8v8m-4-4h8"/>
+    <g>
+      <rect x="1305" y="656" width="380" height="120" rx="32"/>
+      <text x="1495" y="716">Real-time Updates</text>
     </g>
-    <text class="title" x="102" y="46">Groq API</text>
-    <text class="body" x="102" y="76">openai/gpt-oss-120b</text>
+    <g>
+      <rect x="475" y="911" width="274" height="120" rx="32"/>
+      <text x="612" y="971">AI Worker</text>
+    </g>
+    <g>
+      <rect x="831" y="911" width="386" height="120" rx="32"/>
+      <text x="1024" y="971">Scheduling Worker</text>
+    </g>
+    <g>
+      <rect x="1297" y="911" width="388" height="120" rx="32"/>
+      <text x="1491" y="971">Integration Worker</text>
+    </g>
+    <g>
+      <rect x="100" y="1312" width="330" height="120" rx="32"/>
+      <text x="265" y="1372">Groq GPT-OSS</text>
+    </g>
+    <g>
+      <path d="M510 1336v94a127 24 0 0 0 254 0v-94Z"/>
+      <ellipse cx="637" cy="1336" rx="127" ry="24"/>
+      <text x="637" y="1403">Neon PostgreSQL</text>
+    </g>
+    <g>
+      <rect x="844" y="1312" width="360" height="120" rx="32"/>
+      <text x="1024" y="1372">OR-Tools CP-SAT</text>
+    </g>
+    <g>
+      <rect x="1360" y="1312" width="456" height="120" rx="32"/>
+      <text x="1588" y="1372">Monitoring and Logging</text>
+    </g>
+    <g>
+      <rect x="1896" y="1312" width="286" height="120" rx="32"/>
+      <text x="2039" y="1372">GitHub API</text>
+    </g>
+    <g>
+      <rect x="360" y="1534" width="416" height="120" rx="32"/>
+      <text x="568" y="1594">Transactional Outbox</text>
+    </g>
   </g>
 </svg>

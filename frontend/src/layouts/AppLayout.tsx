@@ -1,110 +1,145 @@
+import { useEffect, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  Activity,
+  ChartNoAxesCombined,
+  ChevronsUpDown,
+  Clock3,
+  FolderKanban,
+  GitFork,
+  LogOut,
+  Menu,
+  Plus,
+  Users,
+} from "lucide-react";
 import { useWorkspaceEvents } from "../lib/jobs";
-import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../features/auth/AuthContext";
+import { Avatar, Brand } from "../components/Identity";
+import { Panel } from "../components/ui/Panel";
+
+const nav = [
+  { label: "Projects", to: "/projects", icon: FolderKanban },
+  { label: "Team", to: "/team", icon: Users },
+  { label: "Skills & availability", to: "/skills", icon: Clock3 },
+  { label: "Analytics & risks", to: "/analytics", icon: ChartNoAxesCombined },
+  { label: "GitHub", to: "/github", icon: GitFork },
+  { label: "System status", to: "/status", icon: Activity },
+];
 
 export function AppLayout() {
   const { user, orgs, activeOrg, setActiveOrgId, loading, logout } = useAuth();
-  const location = useLocation();
+  const { pathname } = useLocation();
+  const [menu, setMenu] = useState(false);
   useWorkspaceEvents(activeOrg?.id);
-
-  if (loading) {
+  useEffect(() => {
+    setMenu(false);
+  }, [pathname]);
+  if (loading)
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
+      <p role="status" className="grid min-h-dvh place-items-center text-muted">
         Loading workspace…
-      </div>
+      </p>
     );
-  }
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  if (!activeOrg) {
-    return <Navigate to="/onboarding" replace />;
-  }
+  if (!user) return <Navigate to="/login" replace />;
+  if (!activeOrg) return <Navigate to="/onboarding" replace />;
 
-  const nav = [
-    { label: "Projects", to: "/projects" },
-    { label: "Skills & Availability", to: "/skills" },
-    { label: "GitHub", to: "/github" },
-    { label: "Analytics & Risks", to: "/analytics" },
-    { label: "Team", to: "/team" },
-    { label: "System Status", to: "/status" },
-  ];
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-950 flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-4 flex flex-col justify-between">
-        <div className="space-y-5">
-          <div className="flex items-center gap-2.5 px-2">
-            <span className="rounded-md bg-indigo-700 text-white px-2 py-1 text-xs font-semibold">
-              PM
-            </span>
-            <span className="font-semibold text-sm">Project Platform</span>
-          </div>
-
-          <div>
-            <label
-              htmlFor="org-switcher"
-              className="block px-2 text-xs font-medium text-slate-500 uppercase tracking-wide"
-            >
-              Organisation
-            </label>
-            <select
-              id="org-switcher"
-              value={activeOrg.id}
-              onChange={(e) => setActiveOrgId(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium"
-            >
-              {orgs.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name} ({o.role})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <nav className="space-y-1">
-            {nav.map((item) => {
-              const active = location.pathname.startsWith(item.to);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`block rounded-lg px-3 py-2 text-sm font-medium ${
-                    active
-                      ? "bg-indigo-50 text-indigo-700"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-            <Link
-              to="/onboarding"
-              className="block rounded-lg px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100"
-            >
-              + New / Join Org
-            </Link>
-          </nav>
-        </div>
-
-        <div className="mt-6 border-t border-slate-200 pt-4 px-2 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-slate-900">
-              {user.full_name}
-            </p>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
-          </div>
-          <button
-            onClick={() => void logout()}
-            className="shrink-0 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+  const navigation = (
+    <div className="flex flex-col min-h-full min-w-0">
+      <label className="relative min-w-0">
+        <span className="sr-only">Organisation</span>
+        <select
+          value={activeOrg.id}
+          onChange={(e) => {
+            setActiveOrgId(e.target.value);
+            setMenu(false);
+          }}
+          className="block appearance-none w-full pr-8 truncate font-medium text-[13px] border-ink/20"
+        >
+          {orgs.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name} ({o.role})
+            </option>
+          ))}
+        </select>
+        <ChevronsUpDown
+          size={16}
+          className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
+        />
+      </label>
+      <nav aria-label="Workspace" className="mt-6 space-y-1">
+        {nav.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            onClick={() => setMenu(false)}
+            className="flex items-center gap-3 min-h-11 lg:min-h-10 rounded-md px-3 font-medium text-ink/80 hover:bg-ice aria-[current=page]:bg-ice aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_3px_0_var(--color-accent)]"
           >
-            Sign out
-          </button>
+            <Icon size={17} />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="mt-4 mb-8 border-t border-line pt-3">
+        <Link to="/onboarding" className="quiet text-[13px] px-1.5">
+          <Plus size={16} />
+          Create or join organisation
+        </Link>
+      </div>
+      <div className="mt-auto pt-4 border-t border-line flex items-center gap-2.5">
+        <Avatar name={user.full_name} />
+        <div className="min-w-0">
+          <p className="truncate font-medium" title={user.full_name}>
+            {user.full_name}
+          </p>
+          <p className="truncate text-xs text-muted" title={user.email}>
+            {user.email}
+          </p>
         </div>
+        <button
+          onClick={() => void logout()}
+          aria-label="Sign out"
+          title="Sign out"
+          className="icon-button ml-auto -mr-1"
+        >
+          <LogOut size={17} />
+        </button>
+      </div>
+    </div>
+  );
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:z-30 bg-white"
+      >
+        Skip to content
+      </a>
+      <aside className="hidden lg:flex flex-col sticky top-0 h-dvh overflow-y-auto border-r border-line bg-ice/40 px-4 py-5">
+        <div className="px-2 mt-1 mb-7">
+          <Brand />
+        </div>
+        <div className="grow grid grid-cols-1 min-w-0">{navigation}</div>
       </aside>
-
-      <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
+      <header className="lg:hidden border-b border-line h-15 px-4 sm:px-7 flex justify-between items-center">
+        <Brand />
+        <button
+          aria-label="Open navigation"
+          className="icon-button -mr-2"
+          onClick={() => setMenu(true)}
+        >
+          <Menu size={22} />
+        </button>
+      </header>
+      {menu && (
+        <Panel title="Workspace" side="left" onClose={() => setMenu(false)}>
+          {navigation}
+        </Panel>
+      )}
+      <main
+        id="content"
+        key={activeOrg.id}
+        className="min-w-0 w-full max-w-[1440px] mx-auto px-4 py-6 sm:p-8 xl:p-10 2xl:p-12"
+      >
         <Outlet />
       </main>
     </div>

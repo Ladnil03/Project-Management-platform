@@ -1,10 +1,12 @@
+import { Link } from "react-router-dom";
+import { Brand } from "../../components/Identity";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, apiFetch } from "../../lib/api";
 import { useAuth, type Org } from "../auth/AuthContext";
 
 export function OrgOnboardingPage() {
-  const { refreshOrgs, setActiveOrgId, logout } = useAuth();
+  const { refreshOrgs, setActiveOrgId, logout, activeOrg, user } = useAuth();
   const navigate = useNavigate();
   const [orgName, setOrgName] = useState("");
   const [inviteToken, setInviteToken] = useState("");
@@ -56,101 +58,65 @@ export function OrgOnboardingPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 py-14 px-4">
-      <div className="mx-auto max-w-2xl space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-slate-900">
-              Set up your workspace
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Create a new organisation or join an existing one with an invite
-              token.
-            </p>
-          </div>
+    <main>
+      <header className="flex justify-between items-center gap-3 p-4 sm:px-10 sm:py-6">
+        <Brand />
+        {user && (
           <button
-            onClick={() => void logout()}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
+            onClick={() => void logout().then(() => navigate("/login"))}
+            className="quiet"
           >
             Sign out
           </button>
+        )}
+      </header>
+      <div className="mx-auto max-w-lg px-5 py-8 sm:py-16 space-y-8">
+        <div>
+          {activeOrg && (
+            <Link className="back-link mb-4" to="/projects">
+              ← Back to projects
+            </Link>
+          )}
+          <h1 className="sm:text-[32px]">Set up your workspace</h1>
+          <p className="mt-2 text-muted">
+            Create a new organisation or join one with an invitation.
+          </p>
         </div>
-
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-          >
+          <div role="alert" className="notice error">
             {error}
           </div>
         )}
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <form
-            onSubmit={(e) => void handleCreateOrg(e)}
-            className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
-          >
-            <h2 className="font-semibold text-slate-900">
-              Create organisation
-            </h2>
-            <div>
-              <label
-                htmlFor="org_name"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Organisation name
-              </label>
-              <input
-                id="org_name"
-                type="text"
-                required
-                minLength={2}
-                placeholder="Acme Engineering"
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
-            >
-              Create organisation
-            </button>
-          </form>
-
-          <form
-            onSubmit={(e) => void handleAcceptInvite(e)}
-            className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
-          >
-            <h2 className="font-semibold text-slate-900">Accept invitation</h2>
-            <div>
-              <label
-                htmlFor="invite_token"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Invitation token
-              </label>
-              <input
-                id="invite_token"
-                type="text"
-                required
-                placeholder="Paste token from admin"
-                value={inviteToken}
-                onChange={(e) => setInviteToken(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Join organisation
-            </button>
-          </form>
-        </div>
+        <form onSubmit={(e) => void handleCreateOrg(e)} className="space-y-4">
+          <label htmlFor="org_name">Organisation name</label>
+          <input
+            id="org_name"
+            required
+            minLength={2}
+            placeholder="Acme Engineering"
+            value={orgName}
+            onChange={(e) => setOrgName(e.target.value)}
+            className="w-full -mt-2 block"
+          />
+          <button type="submit" disabled={busy} className="primary w-full">
+            Create organisation
+          </button>
+        </form>
+        <form onSubmit={(e) => void handleAcceptInvite(e)} className="section">
+          <h2>Have an invitation?</h2>
+          <label htmlFor="invite_token">Invitation token</label>
+          <input
+            id="invite_token"
+            required
+            placeholder="Paste the token from your admin"
+            value={inviteToken}
+            onChange={(e) => setInviteToken(e.target.value)}
+            className="w-full -mt-2 block"
+          />
+          <button type="submit" disabled={busy} className="secondary w-full">
+            Join organisation
+          </button>
+        </form>
       </div>
     </main>
   );

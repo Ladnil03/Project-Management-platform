@@ -1,3 +1,4 @@
+import { Avatar } from "../../components/Identity";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "../../lib/api";
@@ -74,121 +75,145 @@ export function TeamPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Team</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Manage members and roles in {activeOrg?.name}.
-        </p>
-      </div>
-
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>Team</h1>
+          <p>{activeOrg?.name}</p>
+        </div>
+      </header>
       {canInvite && (
-        <form
-          onSubmit={handleInvite}
-          className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
-        >
-          <h2 className="font-medium text-slate-900">Invite a member</h2>
+        <form onSubmit={handleInvite} className="space-y-4">
+          <h2>Invite a member</h2>
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="notice error">
               {error}
-            </div>
+            </p>
           )}
           {createdToken && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              Invitation created! Share this token with the invitee:{" "}
-              <code className="font-mono font-semibold break-all">
+            <div role="status" className="notice success">
+              Share this invitation token with your teammate.{" "}
+              <code className="block mt-1 font-mono break-all">
                 {createdToken}
               </code>
             </div>
           )}
-          <div className="flex flex-wrap gap-3">
-            <input
-              type="email"
-              required
-              placeholder="teammate@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="flex-1 min-w-56 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <select
-              value={role}
-              onChange={(e) =>
-                setRole(e.target.value as "admin" | "manager" | "member")
-              }
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="member">Member</option>
-              <option value="manager">Manager</option>
-              {activeOrg?.role === "owner" && (
-                <option value="admin">Admin</option>
-              )}
-            </select>
+          <div className="form-strip max-w-3xl">
+            <label className="grow max-sm:basis-full">
+              Email address
+              <input
+                type="email"
+                required
+                placeholder="teammate@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="w-40 max-sm:flex-1">
+              Role
+              <select
+                value={role}
+                onChange={(e) =>
+                  setRole(e.target.value as "admin" | "manager" | "member")
+                }
+              >
+                <option value="member">Member</option>
+                <option value="manager">Manager</option>
+                {activeOrg?.role === "owner" && (
+                  <option value="admin">Admin</option>
+                )}
+              </select>
+            </label>
             <button
               type="submit"
               disabled={inviteMutation.isPending}
-              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+              className="primary"
             >
               {inviteMutation.isPending ? "Inviting…" : "Send invite"}
             </button>
           </div>
         </form>
       )}
-
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        {membersQuery.isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading team members…</p>
-        ) : membersQuery.isError ? (
-          <p className="p-6 text-sm text-red-600">Failed to load members.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Email</th>
-                <th className="px-4 py-3 font-medium">Role</th>
-                <th className="px-4 py-3 font-medium">Status</th>
+      {updateRoleMutation.isError && (
+        <p role="alert" className="notice error">
+          Could not change the role. Check your permissions and try again.
+        </p>
+      )}
+      {membersQuery.isLoading ? (
+        <p role="status" className="text-muted">
+          Loading team members…
+        </p>
+      ) : membersQuery.isError ? (
+        <p role="alert" className="notice error">
+          Failed to load members.
+        </p>
+      ) : (
+        <table className="w-full text-left table-fixed border-b border-line sm:border-t">
+          <thead className="data-label max-sm:sr-only">
+            <tr>
+              <th className="py-3 font-medium">Member</th>
+              <th className="w-36 font-medium">Role</th>
+              <th className="w-24 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {membersQuery.data?.map((m) => (
+              <tr
+                key={m.membership_id}
+                className="border-t border-line max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-y-3 max-sm:py-4"
+              >
+                <td className="sm:py-4 sm:pr-4 max-sm:col-span-2">
+                  <div className="flex gap-3 items-center">
+                    <Avatar name={m.full_name} />
+                    <div className="min-w-0">
+                      <p className="font-medium">{m.full_name}</p>
+                      <p className="text-muted text-[13px]">{m.email}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="max-sm:pl-11">
+                  {canInvite && m.role !== "owner" ? (
+                    <select
+                      value={m.role}
+                      aria-label={`Role for ${m.full_name}`}
+                      disabled={
+                        updateRoleMutation.isPending &&
+                        updateRoleMutation.variables.membershipId ===
+                          m.membership_id
+                      }
+                      onChange={(e) =>
+                        updateRoleMutation.mutate({
+                          membershipId: m.membership_id,
+                          newRole: e.target.value,
+                        })
+                      }
+                      className="min-h-9 w-28 rounded-md text-[13px] px-2 py-1 capitalize border-ink/25"
+                    >
+                      <option value="member">Member</option>
+                      <option value="manager">Manager</option>
+                      {(activeOrg?.role === "owner" || m.role === "admin") && (
+                        <option
+                          value="admin"
+                          disabled={activeOrg?.role !== "owner"}
+                        >
+                          Admin
+                        </option>
+                      )}
+                    </select>
+                  ) : (
+                    <span className="capitalize sm:pl-2 text-[13px]">
+                      {m.role}
+                    </span>
+                  )}
+                </td>
+                <td className="text-muted text-[13px]">
+                  {m.is_active ? "Active" : "Inactive"}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {membersQuery.data?.map((m) => (
-                <tr key={m.membership_id}>
-                  <td className="px-4 py-3 font-medium text-slate-900">
-                    {m.full_name}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{m.email}</td>
-                  <td className="px-4 py-3">
-                    {canInvite && m.role !== "owner" ? (
-                      <select
-                        value={m.role}
-                        onChange={(e) =>
-                          updateRoleMutation.mutate({
-                            membershipId: m.membership_id,
-                            newRole: e.target.value,
-                          })
-                        }
-                        className="rounded border border-slate-300 px-2 py-1 text-xs capitalize"
-                      >
-                        <option value="member">member</option>
-                        <option value="manager">manager</option>
-                        {activeOrg?.role === "owner" && (
-                          <option value="admin">admin</option>
-                        )}
-                      </select>
-                    ) : (
-                      <span className="capitalize rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                        {m.role}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {m.is_active ? "Active" : "Inactive"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

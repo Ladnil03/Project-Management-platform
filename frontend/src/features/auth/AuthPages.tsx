@@ -1,5 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ReactNode, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  CircleDashed,
+  CircleDot,
+} from "lucide-react";
+import { Brand } from "../../components/Identity";
 import { ApiError } from "../../lib/api";
 import { useAuth } from "./AuthContext";
 
@@ -26,83 +34,57 @@ export function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 shadow-xs">
-        <div className="flex items-center gap-2.5 mb-6">
-          <span className="rounded-md bg-indigo-700 text-white px-2 py-1 text-sm font-semibold">
-            PM
-          </span>
-          <span className="font-semibold text-slate-900">
-            Project Management
-          </span>
+    <AuthLayout
+      title="Sign in"
+      subtitle="Use your work email to access your projects."
+    >
+      {error && (
+        <div role="alert" className="notice error mt-4">
+          {error}
         </div>
-        <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Access your workspace and projects.
-        </p>
+      )}
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-          >
-            {error}
-          </div>
-        )}
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-8 space-y-5">
+        <div>
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-2 w-full min-h-12"
+          />
+        </div>
+        <div>
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            autoComplete="current-password"
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="mt-2 w-full min-h-12"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="primary w-full min-h-12 mt-2"
+        >
+          {submitting ? "Signing in…" : "Sign in"} <ArrowRight size={17} />
+        </button>
+      </form>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
-          >
-            {submitting ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
-
-        <p className="mt-5 text-center text-sm text-slate-600">
-          No account yet?{" "}
-          <Link
-            to="/register"
-            className="font-medium text-indigo-700 hover:underline"
-          >
-            Create one
-          </Link>
-        </p>
-      </div>
-    </main>
+      <p className="mt-6 text-sm text-muted">
+        New here?{" "}
+        <Link to="/register" className="text-link">
+          Create an account
+        </Link>
+      </p>
+    </AuthLayout>
   );
 }
 
@@ -134,99 +116,146 @@ export function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 shadow-xs">
-        <div className="flex items-center gap-2.5 mb-6">
-          <span className="rounded-md bg-indigo-700 text-white px-2 py-1 text-sm font-semibold">
-            PM
-          </span>
-          <span className="font-semibold text-slate-900">
-            Project Management
-          </span>
+    <AuthLayout
+      title="Create account"
+      subtitle="Create an organisation or join your team with an invitation."
+    >
+      {error && (
+        <div role="alert" className="notice error mt-4">
+          {error}
         </div>
-        <h1 className="text-xl font-semibold text-slate-900">Create account</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Start a new organisation or accept an invitation.
-        </p>
+      )}
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-          >
-            {error}
-          </div>
-        )}
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-8 space-y-5">
+        <div>
+          <label htmlFor="full_name">Full name</label>
+          <input
+            id="full_name"
+            autoComplete="name"
+            type="text"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="mt-2 w-full min-h-12"
+          />
+        </div>
+        <div>
+          <label htmlFor="reg_email">Work email</label>
+          <input
+            id="reg_email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-2 w-full min-h-12"
+          />
+        </div>
+        <div>
+          <label htmlFor="reg_password">Password (min 8 chars)</label>
+          <input
+            id="reg_password"
+            autoComplete="new-password"
+            type="password"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="mt-2 w-full min-h-12"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="primary w-full min-h-12 mt-2"
+        >
+          {submitting ? "Creating account…" : "Create account"}{" "}
+          <ArrowRight size={17} />
+        </button>
+      </form>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="full_name"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Full name
-            </label>
-            <input
-              id="full_name"
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="reg_email"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Work email
-            </label>
-            <input
-              id="reg_email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="reg_password"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Password (min 8 chars)
-            </label>
-            <input
-              id="reg_password"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
-          >
-            {submitting ? "Creating account…" : "Create account"}
-          </button>
-        </form>
+      <p className="mt-6 text-sm text-muted">
+        Already have an account?{" "}
+        <Link to="/login" className="text-link">
+          Sign in
+        </Link>
+      </p>
+    </AuthLayout>
+  );
+}
 
-        <p className="mt-5 text-center text-sm text-slate-600">
-          Already have an account?{" "}
-          <Link
-            to="/login"
-            className="font-medium text-indigo-700 hover:underline"
-          >
-            Sign in
-          </Link>
-        </p>
+function AuthLayout({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="grid min-h-dvh lg:grid-cols-[46fr_54fr]">
+      <div className="flex flex-col px-6 py-7 sm:p-12 xl:px-20">
+        <Brand />
+        <div className="w-full max-w-[390px] mx-auto my-auto py-10 sm:py-16">
+          <h1 className="text-[34px] sm:text-[38px]">{title}</h1>
+          <p className="text-[15px] text-muted mt-2 leading-6">{subtitle}</p>
+          {children}
+        </div>
       </div>
+      <aside
+        aria-label="Example project schedule"
+        className="bg-ice hidden lg:grid place-items-center px-10 xl:px-16"
+      >
+        <div className="w-full max-w-[600px]">
+          <p className="text-[13px] font-medium flex gap-2 items-center">
+            <CalendarDays size={16} /> Sample schedule
+          </p>
+          <h2 className="mt-4 mb-8 text-[clamp(32px,3vw,46px)] tracking-[-0.045em] leading-[1.1] text-balance">
+            From requirements
+            <br />
+            to a realistic plan.
+          </h2>
+          <div className="rounded-xl bg-white border border-tint shadow-[0_12px_28px_-24px_var(--color-ink)]">
+            <div className="flex justify-between p-5 items-center gap-3 border-b border-line">
+              <h3 className="text-base">Customer portal</h3>
+              <span className="text-muted text-xs">Release plan</span>
+            </div>
+            <div className="grid grid-cols-[minmax(150px,2.5fr)_repeat(5,1fr)] items-center p-5 gap-y-5">
+              <span className="text-xs text-muted">Task</span>
+              {["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => (
+                <span className="text-xs text-muted text-center" key={day}>
+                  {day}
+                </span>
+              ))}
+              {[
+                "Map invoice fields",
+                "Build invoice API",
+                "Add PDF download",
+                "Test permissions",
+              ].map((task, i) => {
+                const Icon = [Check, CircleDot, CircleDashed, CircleDashed][i];
+                return (
+                  <div key={task} className="contents">
+                    <span className="flex items-center gap-2 text-[13px] font-medium">
+                      <Icon size={15} />
+                      {task}
+                    </span>
+                    <div
+                      className="col-span-5 grid grid-cols-5 py-1"
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`h-5 rounded ${["bg-ink col-span-1", "col-start-2 col-span-2 bg-accent", "col-start-3 col-span-2 bg-tint", "col-start-5 bg-tint"][i]}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </aside>
     </main>
   );
 }

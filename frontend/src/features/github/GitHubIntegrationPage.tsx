@@ -115,141 +115,158 @@ export function GitHubIntegrationPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          GitHub Integration
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Connect your least-privilege GitHub App to sync issues, PR
-          cycle-times, and editable repository skill suggestions.
-        </p>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          {error}
+    <div className="page max-w-5xl">
+      <header className="page-header">
+        <div>
+          <h1>GitHub</h1>
+          <p>
+            Link repositories to projects to track issues and pull requests.
+          </p>
         </div>
+      </header>
+      {error && (
+        <p role="alert" className="notice error">
+          {error}
+        </p>
       )}
-
       {isAdmin && (
-        <form
-          onSubmit={handleConnect}
-          className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
-        >
-          <h2 className="font-medium text-slate-900">
-            Connect GitHub App Installation
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <input
-              type="number"
-              required
-              min="1"
-              placeholder="Installation ID"
-              value={instId}
-              onChange={(e) => setInstId(e.target.value)}
-              className="w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              placeholder="GitHub org/account login"
-              value={accountLogin}
-              onChange={(e) => setAccountLogin(e.target.value)}
-              className="flex-1 min-w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800"
-            >
-              Connect
-            </button>
-          </div>
-        </form>
-      )}
-
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="font-medium text-slate-900">Installations</h2>
-        {installsQ.data?.length === 0 ? (
-          <p className="text-sm text-slate-500">No GitHub installations yet.</p>
-        ) : (
-          <div className="divide-y divide-slate-200 text-sm">
-            {installsQ.data?.map((inst) => (
-              <div
-                key={inst.id}
-                className="py-2.5 flex items-center justify-between"
+        <>
+          <form onSubmit={handleConnect} className="space-y-4">
+            <h2>Connect a GitHub App</h2>
+            <div className="form-strip max-w-3xl">
+              <label className="sm:w-44 max-sm:w-full">
+                Installation ID
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={instId}
+                  onChange={(e) => setInstId(e.target.value)}
+                />
+              </label>
+              <label className="grow max-sm:basis-full">
+                GitHub account or organisation
+                <input
+                  required
+                  value={accountLogin}
+                  onChange={(e) => setAccountLogin(e.target.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={connectMut.isPending}
+                className="primary"
               >
-                <div>
-                  <span className="font-medium">{inst.account_login}</span>{" "}
-                  <span className="text-xs text-slate-500">
-                    (#{inst.installation_id})
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs capitalize">
-                    {inst.status}
-                  </span>
-                  {isAdmin && inst.status === "active" && (
-                    <button
-                      onClick={() => disconnectMut.mutate(inst.id)}
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Disconnect
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+                {connectMut.isPending ? "Connecting…" : "Connect"}
+              </button>
+            </div>
+          </form>
+          <section className="section">
+            <h2>Installations</h2>
+            {disconnectMut.isError && (
+              <p className="notice error" role="alert">
+                Could not disconnect this installation. Try again.
+              </p>
+            )}
+            {installsQ.isLoading ? (
+              <p className="text-muted">Loading installations…</p>
+            ) : installsQ.isError ? (
+              <p role="alert" className="notice error">
+                Could not load installations.
+              </p>
+            ) : !installsQ.data?.length ? (
+              <p className="text-muted">No installations connected.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {installsQ.data.map((inst) => (
+                  <li
+                    key={inst.id}
+                    className="flex flex-wrap py-3 gap-3 items-center justify-between"
+                  >
+                    <div>
+                      <span className="font-medium">{inst.account_login}</span>{" "}
+                      <span className="text-muted font-mono text-xs">
+                        #{inst.installation_id}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="tag capitalize">{inst.status}</span>
+                      {inst.status === "active" && (
+                        <button
+                          className="quiet text-danger"
+                          disabled={disconnectMut.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Disconnect ${inst.account_login} from this organisation?`,
+                              )
+                            )
+                              disconnectMut.mutate(inst.id);
+                          }}
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+      <section className="section">
+        <h2>Repositories</h2>
+        {updateRepoMut.isError && (
+          <p className="notice error" role="alert">
+            Could not update the project link. Try again.
+          </p>
         )}
-      </section>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="font-medium text-slate-900">
-          Repositories & Editable Skill Suggestions
-        </h2>
-        {reposQ.data?.length === 0 ? (
-          <p className="text-sm text-slate-500">No repositories synced yet.</p>
+        {reposQ.isLoading ? (
+          <p className="text-muted">Loading repositories…</p>
+        ) : reposQ.isError ? (
+          <p role="alert" className="notice error">
+            Could not load repositories.
+          </p>
+        ) : !reposQ.data?.length ? (
+          <p className="text-muted">No repositories synced yet.</p>
         ) : (
-          <div className="divide-y divide-slate-200 text-sm">
-            {reposQ.data?.map((repo) => (
-              <div
+          <ul className="divide-y divide-line">
+            {reposQ.data.map((repo) => (
+              <li
                 key={repo.id}
                 className="py-3 flex flex-wrap items-center justify-between gap-3"
               >
                 <div>
-                  <p className="font-medium text-slate-900">{repo.full_name}</p>
-                  <p className="text-xs text-slate-500">
-                    Skills: {repo.suggested_skills.join(", ") || "None"}
+                  <p className="font-medium">{repo.full_name}</p>
+                  <p className="text-[13px] text-muted">
+                    Suggested skills ·{" "}
+                    {repo.suggested_skills.join(", ") || "None"}
                   </p>
                 </div>
                 {canManage && (
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={repo.project_id ?? ""}
-                      onChange={(e) =>
-                        updateRepoMut.mutate({
-                          repoId: repo.id,
-                          projectId: e.target.value || null,
-                        })
-                      }
-                      className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-                    >
-                      <option value="">Link to project…</option>
-                      {projectsQ.data?.items.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    aria-label={`Project for ${repo.full_name}`}
+                    className="w-64 max-sm:w-full"
+                    value={repo.project_id ?? ""}
+                    onChange={(e) =>
+                      updateRepoMut.mutate({
+                        repoId: repo.id,
+                        projectId: e.target.value || null,
+                      })
+                    }
+                  >
+                    <option value="">Link to project…</option>
+                    {projectsQ.data?.items.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>
